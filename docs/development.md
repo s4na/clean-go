@@ -6,10 +6,10 @@
 
 On pull requests, [GitHub Actions](../.github/workflows/check.yml) runs four jobs in parallel on `ubuntu-slim`. These jobs skip changes limited to documentation and the license. To run the same checks locally, start at the repository root.
 
-- `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`. It also runs `sh scripts/smoke.sh diagnostics` to check indirect dependencies and error handling.
-- `lint` runs `golangci-lint run ./...` on the CLI. It also checks release numbering in a temporary Git repository with `bash scripts/test-release-version.sh`.
-- `example` runs `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)`. This skips optimization and inlining for the Go standard library to speed up a cold build. The example and its tests use the default compiler settings.
-- `sample` runs `sh scripts/smoke.sh shop` to copy the inventory example into a temporary directory and exercise the CLI.
+- `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`.
+- `lint` runs `golangci-lint run ./...` on the CLI. It also checks release numbering in a temporary Git repository with `bash scripts/test-release-version.sh`. It then runs `sh scripts/smoke.sh diagnostics` to check indirect dependencies and error handling.
+- `example` runs `(cd testdata/shop && go test -gcflags='std=-N -l -dwarf=false' ./...)`. This skips optimization, inlining and debug symbols for the Go standard library to speed up a cold build. The example and its tests use the default compiler settings.
+- `sample` runs `CGO_ENABLED=0 GOFLAGS='"-gcflags=all=-N -l -dwarf=false"' sh scripts/smoke.sh shop` to copy the inventory example into a temporary directory and exercise the CLI. This job skips debug symbols for all packages.
 
 Run `sh scripts/smoke.sh` to exercise all CLI scenarios together.
 
