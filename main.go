@@ -67,9 +67,12 @@ func run(args []string) (int, error) {
 		_, err = os.Stdout.Write(append(data, '\n'))
 		return 0, err
 	}
-	project, err := projectLint()
-	if err != nil {
-		return 0, err
+	var project string
+	if c.GeneralLint {
+		project, err = projectLint()
+		if err != nil {
+			return 0, err
+		}
 	}
 	generated, err := lintconfig.Generate(c, project != "")
 	if err != nil {

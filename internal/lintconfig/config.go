@@ -8,8 +8,8 @@ import (
 )
 
 type Output struct {
-	Data     []byte
-	HasRules bool
+	Data    []byte
+	Enabled bool
 }
 
 // Generate keeps project linters separate so their exclusions cannot
@@ -36,13 +36,14 @@ func Generate(c policy.Config, hasProjectLint bool) (Output, error) {
 	if len(rules) != 0 {
 		exclusions["rules"] = rules
 	}
-	linters := map[string]any{"default": "standard", "exclusions": exclusions}
+	standard := c.GeneralLint && !hasProjectLint
+	linters := map[string]any{"default": "none", "exclusions": exclusions}
+	if standard {
+		linters["default"] = "standard"
+	}
 	if len(enable) > 0 {
 		linters["enable"] = enable
 		linters["settings"] = settings
-		if hasProjectLint {
-			linters["default"] = "none"
-		}
 	}
 	run := map[string]any{
 		"relative-path-mode":    "gomod",
@@ -58,5 +59,5 @@ func Generate(c policy.Config, hasProjectLint bool) (Output, error) {
 		"linters": linters,
 		"issues":  map[string]any{"max-issues-per-linter": 0, "max-same-issues": 0, "uniq-by-line": false},
 	}, "", "  ")
-	return Output{Data: data, HasRules: len(enable) != 0}, err
+	return Output{Data: data, Enabled: standard || len(enable) != 0}, err
 }

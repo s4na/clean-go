@@ -28,6 +28,16 @@ var cases = []mutation{
 		assertion: `want error containing "Allow"`,
 	},
 	{
+		id: "omit-style-default", file: "internal/policy/config.go", test: "TestCheckDefaults",
+		before: `GoogleStyle: true`, after: `GoogleStyle: false`,
+		assertion: "init must enable both optional checks",
+	},
+	{
+		id: "ignore-general-opt-out", file: "internal/lintconfig/config.go", test: "TestGeneralLint",
+		before: `c.GeneralLint && !hasProjectLint`, after: `!hasProjectLint`,
+		assertion: "disabled: default=standard",
+	},
+	{
 		id: "layer-prefix", file: "internal/packages/load.go", test: "TestLayerErrors",
 		before: `strings.HasPrefix(pkg, base+"/")`, after: `strings.HasPrefix(pkg, base)`,
 		assertion: "unexpected diagnostics:",
