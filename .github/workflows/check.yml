@@ -21,15 +21,26 @@ jobs:
         task: [go, lint, sample]
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version: '1.27.4'
-          cache: ${{ matrix.task != 'lint' }}
-          cache-dependency-path: ${{ matrix.task == 'sample' && 'testdata/shop/go.mod' || 'go.mod' }}
+      # Extract in place. Copying the expanded SDK into the tool cache
+      # took 24 s on a fresh single-CPU runner for a job that used it once.
+      - name: Set up Go
+        env:
+          GO_ARCHIVE: go1.27.4.linux-amd64.tar.gz
+          GO_SHA256: 7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            "https://go.dev/dl/$GO_ARCHIVE" -o "$GO_ARCHIVE"
+          echo "$GO_SHA256  $GO_ARCHIVE" | sha256sum --check -
+          tar -xzf "$GO_ARCHIVE"
+          echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+          ./go/bin/go version
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           install-only: true
+          # All jobs share the action's cache key. Only one should save it.
+          skip-save-cache: ${{ matrix.task != 'lint' }}
           problem-matchers: ${{ matrix.task != 'sample' }}
       - name: Format, test, vet and build
         if: matrix.task == 'go'
