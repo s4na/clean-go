@@ -18,7 +18,7 @@ func Depguard(c policy.Config) map[string]any {
 		layer := c.Layers[from]
 		var deny []denial
 		for _, to := range names {
-			if from == to || slices.Contains(layer.Allow, to) {
+			if c.AllowsImport(from, to) {
 				continue
 			}
 			desc := fmt.Sprintf("%s から %s への直接 import は禁止されています", from, to)

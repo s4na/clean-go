@@ -45,9 +45,22 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 	if err != nil {
 		return 0, err
 	}
-	if _, err := packages.Load(c, env); err != nil {
+	graph, err := packages.Load(c, env)
+	if err != nil {
 		return 0, errors.New(strings.ReplaceAll(err.Error(), tmp, "<clean-go>"))
 	}
+	code, err := runLinters(c, generated, project, env, tmp)
+	if err != nil {
+		return 0, err
+	}
+	for _, v := range graph.Violations(c) {
+		fmt.Fprintln(os.Stderr, v)
+		code = 1
+	}
+	return code, nil
+}
+
+func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string) (int, error) {
 	if project != "" && !generated.HasRules {
 		return lint(project, env, tmp, c.BuildTags)
 	}

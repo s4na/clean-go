@@ -87,3 +87,9 @@ func Parse(data []byte, module string) (Config, error) {
 	}
 	return c, c.ValidateDesign()
 }
+
+// AllowsImport defines the direct layer rule for both depguard and the
+// resolved imports reported by Go.
+func (c Config) AllowsImport(from, to string) bool {
+	return from == to || slices.Contains(c.Layers[from].Allow, to)
+}
