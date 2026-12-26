@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+root=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 go build -o "$tmp/clean-go" .
@@ -95,3 +96,20 @@ expect 0 clean-go check
 printf 'var Now = t.Now\n' >> internal/domain/probe.go
 expect 1 clean-go check
 grep 'probe.go:6:.*forbidigo' "$tmp/output"
+
+cp -R "$root/testdata/indirect" "$tmp/indirect"
+cd "$tmp/indirect"
+expect 1 clean-go check
+grep -F 'example.com/indirect/domain → example.com/indirect/shared → database/sql' "$tmp/output"
+sed 's/^{$/{"buildTags":["external"],/' .clean-go.json > "$tmp/external"
+mv "$tmp/external" .clean-go.json
+expect 1 clean-go check
+grep -F 'example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
+# Go resolves the escape before constructing its import graph.
+printf '%s\n' 'package handler' '' 'import _ "example.com/shop/internal/infr\x61"' > "$tmp/shop/internal/handler/probe.go"
+cd "$tmp/shop"
+rm internal/domain/probe.go
+expect 1 clean-go check
+grep -F 'example.com/shop/internal/handler → example.com/shop/internal/infra' "$tmp/output"
+
+sh "$root/scripts/failures.sh"
