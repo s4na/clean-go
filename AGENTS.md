@@ -1,31 +1,43 @@
-- **作業の進め方**
-  - [実装計画](PLAN.md) を読み、今回の依頼に対応する TODO と、完了を判断できる実例を確認する。
-  - 一つの PR で、利用者が試せる一つの変更を仕上げる。実装、テスト、使い方の更新をまとめる。
-  - 実際に動作を確認できた項目だけ、同じ PR で `PLAN.md` のチェックを入れる。未確認の項目は残す。
-- **検査の分担**
-  - まず golangci-lint v2 の標準搭載リンターで表現できるか調べる。
-    - 直接 import の制限には `depguard`、特定の識別子の禁止には `forbidigo` を使う。
-    - 同じルールを利用者に二度書かせない。生成する設定と独自の検査は、同じ層の定義から組み立てる。
-  - clean-go では、層の割り当て、設計ルールの矛盾、実際の間接依存を検査する。
-    - ルールの矛盾は許可された依存のグラフで調べる。コードの違反は Go が読み込んだパッケージのグラフで調べる。
-    - 禁止した経路が見つかったら、どこを経由したかを表示する。判定には LLM や外部サービスを使わない。
-- **依存関係の選び方**
-  - 初版は Go の標準ライブラリと、利用者が導入した golangci-lint を使う。別のアーキテクチャ用リンターや証明支援ツールのインストールを前提にしない。
-  - 新しい外部依存を提案するときは、標準機能で解決できない具体例を PR に書く。
-    - GitHub のスター数、採用実績、更新状況、保守体制、ライセンス、間接依存の増加を確認する。
-    - 利用実績や継続的な保守を確認できない OSS は採用しない。検査中にツールを自動インストールしない。
-- **利用者のプロジェクトを保護する**
-  - `init` で既存設定を上書きしない。`check` はソース、既存の lint 設定、`go.mod`、`go.sum` を変更しない。
-  - 未分類のパッケージ、設定ミス、ツールの実行失敗を見逃さない。原因と、利用者が次に確認する箇所を示す。
-  - 同じコード、設定、ツールのバージョン、ビルド条件なら同じ判定を返す。マップの走査順や一時ディレクトリ名を診断に反映させない。
-- **変更の検証と提出**
-  - ルールを変更するときは、通る例と、条件を一つだけ変えて違反になる例で確かめる。
-    - 設定生成を変更したら、生成結果を実際の golangci-lint で検証する。設定ファイルの文字列比較だけで済ませない。
-    - 検査が失敗したら原因を調べる。テストを通すために対象を除外したり、禁止ルールを緩めたりしない。
-  - コミット前に変更差分を読み、対象に応じて検証する。
-    - Go の変更では `gofmt`、`go test ./...`、`go vet ./...`、`go build ./...`、`golangci-lint run ./...` と、CI に定義された関連チェックを実行する。
-    - 文書だけの変更ではリンク、見出し、リストの階層、記載したコマンドと実装の整合性を確認する。
-  - ローカルで確認できる内容は手元で検証する。コミットごとに push せず、PR で確認する変更をまとめてから push する。
-    - CI は `ubuntu-slim` で独立した検査を並列に実行し、全体で 2 分以内を目指す。時間を短くするために検査項目を減らさない。
-    - 文書やライセンスだけの変更はローカルで確認する。PR で検証済みの内容をマージ後に再度検査しない。同じコミットで CI を再実行するのは、一時的な障害など再実行する理由がある場合に限る。
-  - PR には変更した理由、利用者から見た動作、検証結果、未確認の範囲を日本語で書く。
+# Contributing to clean-go
+
+## Plan and scope
+
+- Read [PLAN.md](PLAN.md) and identify the task and an example that demonstrates completion.
+- Deliver one usable change per pull request. Include implementation, tests and usage guidance together.
+- Mark items complete in the plan only after verifying them. Leave unverified items open.
+
+## Maintain the documentation
+
+- Use English by default for documentation, source comments, CLI messages and contributor-facing changes. Follow the user's language preference in conversation.
+- Keep the [root README](README.md) short enough to skim. Aim for about 30–50 lines covering the problem, one real example, the first check and links to the next steps. Explain new terms where they appear. Use short sentences and label what each arrow means. Show why a violation happens and how to fix it.
+- Put detailed setup, reference tables, CI examples, troubleshooting and development instructions in [docs/](docs/README.md). Link to one guide per topic instead of copying instructions into the README. Add each new guide to both indexes, link back to the index, and update incoming links when moving or removing a page.
+- Update affected guides and examples in the **same PR** as changes to commands, defaults, versions, diagnostics, exit codes or limitations. Search for old values across the repository. Keep install commands pinned to a tested, reachable revision. Run changed commands in a temporary project and check the expected output and exit status.
+- Pair each English README, guide, PLAN and REQUEST with its `.ja.md` translation. Edit the corresponding sections in both languages in the same PR. Put a blank line and a language link directly below the title, e.g. `[日本語](README.ja.md)` or `[English](README.md)`. Link to the reader's language where available.
+- Keep heading order and levels, fenced examples, commands and link destinations aligned. Use Markdown headings starting with `#`, triple-backtick code fences and inline links. Run `sh scripts/check-readmes.sh` before committing. For the whole branch use `sh scripts/check-readmes.sh "$(git merge-base origin/main HEAD)"`. Check translated meaning, heading anchors and external links by hand.
+
+## Choose the right check
+
+- First look for a built-in golangci-lint v2 linter. Use depguard for direct imports and forbidigo for prohibited identifiers.
+- Generate linter settings and clean-go checks from the same layer definitions. Users should specify each rule once.
+- In clean-go, assign packages to layers, find contradictory rules and detect actual indirect dependencies. Check the design against the allowed layer graph and the code against the packages Go loaded.
+- Show the intermediate packages on a forbidden path. Keep decisions deterministic and independent of language models and external services.
+
+## Dependencies
+
+- Users need only the Go standard library and their own installation of golangci-lint. Keep Lean and mutation testing optional for developers. Never install tools during an inspection.
+- Before proposing a new dependency, give an example that existing tools cannot handle. Check its adoption, stars, maintenance history, license and transitive dependencies. Avoid projects without evidence of ongoing maintenance and real use.
+
+## Protect user projects
+
+- Never overwrite an existing configuration during `init`. Neither `check` nor `baseline` may change source files, project lint settings, `go.mod` or `go.sum`.
+- Report unclassified packages, configuration errors and tool failures with a cause and a next step.
+- The same code, settings, tools and build conditions must produce the same decisions. Keep map iteration order and temporary filenames out of diagnostics.
+
+## Verify and submit
+
+- For rule changes, check a passing case and a violation that differs in one condition. Verify generated configurations by running the real linter. Investigate failures without weakening a rule or excluding its subject.
+- Read the diff before committing. For Go changes, check `gofmt -l .`, `go test ./...`, `go vet ./...`, `go build ./...`, `golangci-lint run ./...` and the relevant CI checks. The shop example is a separate module. Run `(cd testdata/shop && go test ./...)` when it changes.
+- For docs, verify links, heading and list structure, examples and commands. Run the README check locally. Documentation and license changes skip the Go jobs. README changes have their own lightweight PR check.
+- Prefer local verification. Group related commits before pushing a PR. Do not push or run CI for each commit. Run independent checks in parallel on `ubuntu-slim` and aim for two minutes overall without dropping coverage.
+- Avoid repeating checks after merge. Rerun CI on the same commit only for a specific reason, such as a transient runner failure.
+- Explain the motivation, user-visible behavior, verification results and unverified areas in the PR.

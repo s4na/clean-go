@@ -1,70 +1,72 @@
-# clean-go の実装計画
+# clean-go implementation plan
 
-Go のクリーンアーキテクチャで、どの層からどの層に依存できるかを CI で検査する。利用者はプロジェクトの構成を一度設定し、以降はローカルでも CI でも `clean-go check` を実行する。
+[日本語](PLAN.ja.md)
 
-以下のチェックリストで初回リリースまでの進捗を管理する。未完了の項目にあるコマンドや設定は提案段階にある。作業方針は [AGENTS.md](AGENTS.md) を参照する。
+Use CI to check which layers can depend on one another in a Go project that follows Clean Architecture. Configure the project once, then run `clean-go check` locally and in CI.
 
-## 1. 最小の構成で直接依存の違反を検出する
+This checklist tracks progress toward the first release. Commands and settings in unchecked items are proposals. See [AGENTS.md](AGENTS.md) for contribution guidelines.
 
-- [x] Go モジュール `github.com/s4na/clean-go` と CLI を作り、サポートする Go と golangci-lint v2 のバージョンを決める。CI では検証したバージョンを固定する。
-- [x] `clean-go init` で対象の `go.mod` を読み、`.clean-go.json` に層とディレクトリの対応、許可する依存先、禁止する経路を書き出す。既存ファイルは上書きしない。
-- [x] `clean-go check` でサンプルの正常例を通し、`domain` に `outbound` の import を一つ加えると該当行で失敗することを確認する。最初の実装 PR では、この例に必要な範囲の設定生成までを含める。
+## 1. Detect direct dependency violations with a minimal configuration
 
-初期設定では、同じ層の中での import を許可する。別の層への直接 import は次の表に従う。これは変更可能な初期値で、表の対象は同じ Go モジュール内のパッケージとする。
+- [x] Create the `github.com/s4na/clean-go` Go module and CLI. Choose supported versions of Go and golangci-lint v2 and pin the tested versions in CI.
+- [x] Have `clean-go init` read the project's `go.mod` and write the directory mappings, allowed dependencies, and forbidden paths to `.clean-go.json`. Preserve any existing file.
+- [x] Verify that `clean-go check` passes on the example and flags the offending line after adding a single import from `domain` to `outbound`. Include enough configuration generation to run this example in the first implementation PR.
 
-| 層 | ディレクトリの例 | 直接 import できる別の層 |
+The defaults allow imports within each layer. The table shows which other layers a package in the same Go module can import directly. Projects can customize these defaults.
+
+| Layer | Example directories | Other layers it can import directly |
 | --- | --- | --- |
-| domain | `internal/domain` | なし |
+| domain | `internal/domain` | None |
 | usecase | `internal/usecase` | domain |
-| inbound | `internal/adapter/inbound`、`internal/handler` | usecase |
-| outbound | `internal/adapter/outbound`、`internal/infra` | usecase、domain |
-| cmd | `cmd` | inbound、outbound、usecase、domain |
+| inbound | `internal/adapter/inbound`, `internal/handler` | usecase |
+| outbound | `internal/adapter/outbound`, `internal/infra` | usecase, domain |
+| cmd | `cmd` | inbound, outbound, usecase, domain |
 
-## 2. golangci-lint の設定を自動生成する
+## 2. Generate the golangci-lint configuration
 
-- [x] 層の定義から `depguard` のルールを生成する。直下と子ディレクトリを検査し、`domain` と `domain2` を区別する。
-- [x] 初期設定では domain と usecase から `database/sql` と `net/http` およびその配下への依存を禁止する。標準ライブラリの一括許可で禁止が無効にならないことをテストする。
-- [x] 必要なプロジェクトでは domain の `time.Now` を `forbidigo` で禁止できるようにする。別名で import しても検出し、`time.Time` は許可する。
-- [x] `clean-go config` で生成した設定を標準出力に出す。`check` でも同じ生成処理を使い、一時ファイルを `golangci-lint run -c` に渡す。設定内のパスは対象モジュールを基準に解決し、終了時に一時ファイルを片付ける。
-- [x] 既存の golangci-lint 設定がある場合は通常の検査も別に実行する。設定がなければ標準の検査を含める。どちらかで違反があれば失敗させる。既存設定で自動修正が有効でも、`--fix=false` を指定してソースと設定が変わらないことを確かめる。
-- [x] 生成した設定を `golangci-lint config verify -c <設定ファイル>` と実際の `run` で検証する。既存設定だけで見つかる違反と、生成した設定だけで見つかる違反をそれぞれ用意する。
+- [x] Generate `depguard` rules from the layer definitions. Check each directory and its descendants, distinguishing `domain` from `domain2`.
+- [x] By default, forbid dependencies from domain and usecase on `database/sql`, `net/http`, and their subpackages. Test that allowing the standard library as a whole cannot override these restrictions.
+- [x] Let projects ban `time.Now` in domain with `forbidigo`. Detect aliased imports and allow `time.Time`.
+- [x] Have `clean-go config` write the generated configuration to standard output. Use the same generator in `check` and pass a temporary file to `golangci-lint run -c`. Resolve paths relative to the target module and remove the temporary file on exit.
+- [x] If a project already has a golangci-lint configuration, run its checks separately. Otherwise, include the standard checks. Fail if either set of checks finds violations. Pass `--fix=false` and verify that source files and configuration stay unchanged even when the project enables automatic fixes.
+- [x] Validate the generated configuration with `golangci-lint config verify -c <file>` and an actual `run`. Include one violation that only the project's configuration catches and one that only the generated configuration catches.
 
-## 3. 設計ルール自体を検証する
+## 3. Validate the design rules
 
-- [x] 対象パッケージを必ず一つの層に割り当てる。未分類、複数の層への一致、未知の層名や設定キーはエラーにし、問題のパスや項目名を表示する。
-- [x] 「直接 import できる層」と「間接的にも依存してはいけない層」を別々に指定できるようにする。初期設定では domain と usecase から outbound への経路を禁止する。
-- [x] 許可された依存をたどり、禁止した層に到達する経路と、異なる層をまたぐ循環を検出する。実装に該当する import がまだなくても、矛盾した設定は拒否する。
-- [x] テスト用に domain、shared、infra の 3 層を定義し、domain から infra への経路を禁止する。`domain → shared` と `shared → infra` だけを許可すると、反例として経路全体が表示されることを確かめる。片方の許可を取り消すと通ることも確認する。
-- [x] 3 層の間で許可する直接依存の組み合わせ全 64 通りを試す。経路と循環を列挙して求めた期待値と検証処理の判定が一致することを確かめる。
+- [x] Assign each target package to exactly one layer. Report the offending path or key when a package matches zero or multiple layers, a layer name is unknown, or a setting is unrecognized.
+- [x] Configure direct import permissions separately from bans that also cover indirect dependencies. By default, forbid paths from domain and usecase to outbound.
+- [x] Follow allowed dependencies to find paths to forbidden layers and cycles across layers. Reject contradictory rules even before the corresponding imports exist.
+- [x] Define three layers in a test and forbid paths from domain to infra. Allow only `domain → shared` and `shared → infra`. Verify that the diagnostic shows the complete path and that removing either permission makes the configuration valid.
+- [x] Test all 64 combinations of direct dependencies between three layers. Compare the results with expected values obtained by enumerating paths and cycles.
 
-## 4. 実際のコードから間接依存を見つける
+## 4. Find indirect dependencies in the code
 
-- [x] `go list -deps -json ./...` の `Imports` からパッケージごとの依存グラフを作る。層の分類には対象モジュールのパッケージを使い、外部パッケージを経由する禁止経路も調べる。
-- [x] テスト用に shared 層を追加し、domain から shared への依存と、shared から `database/sql` への直接 import を許可する。domain から SQL への依存を禁止すると、最短の違反経路 `domain → shared → database/sql` が表示されることを確認する。
-- [x] `usecase` が定義した interface を `outbound` が実装し、`cmd` で組み立てる例は通す。実行時に DB が呼ばれることと、ソースコード上の依存方向を区別する。
-- [x] 初版は Go モジュール一つを対象にする。OS、CPU、ビルドタグをそろえて検査し、テスト用コード、生成コード、別モジュールの扱いを明記する。対象が空の場合や読み込みに失敗した場合は成功扱いにしない。
+- [x] Use `go list -deps -json ./...` and its `Imports` field to build the package dependency graph. Assign layers to packages in the target module and check paths through external packages too.
+- [x] Add a shared layer to a test. Allow domain to depend on shared and shared to import `database/sql` directly. Forbid domain from depending on SQL and verify that the diagnostic shows the shortest violating path, `domain → shared → database/sql`.
+- [x] Accept a design where `usecase` defines an interface, `outbound` implements it, and `cmd` wires them together. Distinguish runtime database calls from the direction of imports in the source code.
+- [x] Target a single Go module for the first release. Use consistent OS, CPU architecture, and build tags. Document how the tool treats tests, generated code, and other modules. Fail if no packages match or loading fails.
 
-## 5. CI で結果を再現できるようにする
+## 5. Reproduce results in CI
 
-- [x] 終了コードは `0` を成功、`1` を設計や lint の違反、`2` を設定不備や実行失敗とする。golangci-lint が未導入の場合や非対応のバージョンの場合も区別できるメッセージを出す。
-- [x] 間接依存の診断にルール名、対象パッケージ、違反経路、修正例を含める。複数の最短経路があれば辞書順で選び、同じ入力で診断の順序が変わらないことをテストする。
-- [x] `testdata` に正常例と違反例を置く。ビルドタグの切り替え、設定の再生成、既存ファイルの保護、ツールの異常終了も CLI 経由で検査する。
-- [x] GitHub Actions で整形、単体テスト、`go vet`、ビルド、golangci-lint、サンプルを使った一連の操作を検証する。
+- [x] Return `0` on success, `1` for design or lint violations, and `2` for configuration or execution errors. Distinguish a missing golangci-lint installation from an unsupported version in the diagnostic.
+- [x] Include the rule name, package, dependency path, and a suggested fix in indirect dependency diagnostics. Break ties between shortest paths lexicographically. Test that identical inputs produce diagnostics in the same order.
+- [x] Keep passing and failing examples in `testdata`. Exercise build tag changes, configuration regeneration, file preservation, and tool failures through the CLI.
+- [x] Use GitHub Actions to check formatting, run unit tests and `go vet`, build the project, run golangci-lint, and exercise the examples end to end.
 
-### 実務で使うための追加検査
+### Additional checks for production projects
 
-- [x] [層ごとの制限](docs/purity.md)で時刻、乱数、環境変数、ファイル操作、グローバル変数の使用を検査する。
-- [x] [機能の公開範囲](docs/features.md)を定義し、機能の外から非公開パッケージに直接依存する箇所を検出する。
-- [x] [型の受け渡しと依存の組み立て](docs/contracts.md)で、DB 型の露出、interface の定義元、具象型の生成場所を検査する。
-- [x] [Google Go Style](docs/google-go.md) を参考にした追加検査を選べるようにし、コードレビューで確認する項目を整理する。
-- [x] [ベースライン](docs/baseline.md)を使って、新しい違反と既存の違反を区別する。
-- [x] [Lean の証明](proofs/README.md)を検査し、3層の全64通りと4頂点の全4,096通りで Go と照合する。
-- [x] [ミューテーションテスト](scripts/mutation/README.md)で判定を変え、登録した23件をすべて検出する。
+- [x] Use [layer-specific rules](docs/purity.md) to check access to clocks, random numbers, environment variables, files, and global variables.
+- [x] Define [public packages for each feature](docs/features.md) and detect direct imports of private packages from outside the feature.
+- [x] Check [type boundaries and dependency wiring](docs/contracts.md) for exposed database types, interface ownership, and where concrete types are instantiated.
+- [x] Offer optional checks based on [Google Go Style](docs/google-go.md) and document what to look for during code review.
+- [x] Use a [baseline](docs/baseline.md) to distinguish new violations from existing ones.
+- [x] Check the [Lean proofs](proofs/README.md) and compare the specifications with Go across all 64 three-layer graphs and all 4,096 four-vertex graphs.
+- [x] Use [mutation testing](scripts/mutation/README.md) to alter individual checks and detect all 23 registered mutations.
 
-## 6. 初回リリースの完了条件
+## 6. First release checklist
 
-- [x] README にインストール方法、最小の設定例、既存プロジェクトへの導入手順、CI の例、エラーの直し方を載せる。
-- [x] README だけを見て新規と既存のプロジェクトで `init → check → 違反を追加 → 検出 → 修正 → 成功` を再現する。既存の設定に差分が出ないことを確認する。
-- [x] 検証の限界を明記する。依存グラフの検査だけでは、責務の妥当性や、すべての実行経路で認可処理を通ることまでは保証できない。
-- [x] Go 標準ライブラリと golangci-lint だけで利用できることを確認する。本体のビルドに不要な依存が入っていないか、`go list -m all` で確認する。
-- [ ] 対応バージョンと既知の制約をリリースノートにまとめる。初版を公開し、タグを指定した `go install` からサンプルの検査までを確認する。
+- [x] Show how to install clean-go and run a first check in a short [README](README.md). Link to the [guides](docs/README.md) for a minimal configuration, adoption in existing projects, a CI example, and troubleshooting.
+- [x] Follow the README and the [getting started guide](docs/getting-started.md) to run `init` and `check` in both new and existing projects, introduce a violation, detect it, fix it, and confirm the checks pass. Verify that existing configuration files remain unchanged.
+- [x] Explain the limits of verification. Dependency graphs alone cannot establish whether a layer has the right responsibilities or every execution path enforces authorization.
+- [x] Verify that users need only the Go standard library and golangci-lint. Check for unnecessary build dependencies with `go list -m all`.
+- [ ] Document supported versions and known limitations in the release notes. Publish the first release, install it by tag with `go install`, and run the example checks.

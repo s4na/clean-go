@@ -1,0 +1,37 @@
+# 検査結果の読み方
+
+[English](troubleshooting.md)
+
+```text
+layers.domain.denyPackages[database/sql]: example.com/indirect/domain → example.com/indirect/shared → database/sql
+```
+
+## 違反経路を読む
+
+`check` は Go が読み込んだパッケージの import をたどり、外部モジュールを経由する依存も調べます。禁止した層やパッケージへの経路が複数ある場合、起点とルールごとに最短の経路を一つ表示します。同じ長さなら import パスの辞書順で選びます。
+
+[違反例](../testdata/indirect) の domain では、プロフィールの表示名に shared の型を使っています。`clean-go check` を実行すると、冒頭の経路が見つかります。
+
+この例では、ニックネームを domain の型で表し、SQL の NULL との変換を outbound に移すと依存を解消できます。`GOFLAGS=-tags=external clean-go check` で検査すると、別モジュールの `example.com/optional` を経由する経路が表示されます。
+
+[正常例](../testdata/shop) では availability が在庫取得の interface を定義し、stocksql と stockmem が実装します。cmd が実装を渡すので、availability から各実装への import は発生しません。
+
+| 終了コード | 意味 |
+| --- | --- |
+| 0 | 検査に成功 |
+| 1 | 設計または lint の違反 |
+| 2 | 設定の不備、層の割り当て漏れや重複、対象なし、読み込みやツール実行の失敗 |
+
+## エラーが出たら
+
+| 診断 | 確認する箇所 |
+| --- | --- |
+| `no matching layer` | 表示されたパッケージのディレクトリを、担当する層の `dirs` に追加します。 |
+| `multiple matching layers` | 例えば `internal` と `internal/domain` のように重なった指定を解消します。 |
+| `cycle in allowed layers` | 表示された経路の `allow` を見直します。必要なら呼び出し側に interface を定義します。 |
+| `depguard` | 報告された行の import を確認します。DB 固有の変換などを outbound へ移します。 |
+| `forbidigo` | 現在時刻を呼び出し側から渡します。 |
+| `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
+| `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
+
+[ガイド一覧](README.ja.md)

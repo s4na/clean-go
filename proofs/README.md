@@ -1,49 +1,51 @@
-# Lean で依存のルールを証明し、Go の実装と照合する
+# Prove dependency rules in Lean and compare them with Go
 
-例えば、`domain → shared` と `shared → infra` を許可しながら、`domain` から `infra` への依存を禁止すると、実際のコードに import がなくても設計に矛盾があります。ここでは、こうした経路を判定する仕様を Lean で証明します。Go の実装については、小さなグラフを全通り生成して仕様と結果を照合します。
+[日本語](README.ja.md)
 
-## 手元で実行する
+Suppose a design allows `domain → shared` and `shared → infra` but forbids dependencies from `domain` to `infra`. The design contradicts itself even before anyone writes those imports. The Lean proofs establish how the specifications detect paths like this. To check the Go implementation, we enumerate all small graphs of the sizes described below and compare the results with the specifications.
 
-Lean 4.20.0 の `lean` と Go を `PATH` に追加し、リポジトリのルートで実行します。Lean の標準ライブラリだけを使います。clean-go の利用や通常の Go のテストに Lean は不要です。
+## Run locally
+
+Put the `lean` executable from Lean 4.20.0 and Go on your `PATH`. Run the following commands from the repository root. The proofs use only Lean's standard library. You can use clean-go and run the regular Go tests without Lean.
 
 ```sh
 lean --version
 go run ./proofs
 ```
 
-[照合プログラム](compare.go) は各ファイルの証明を検査し、その場で仕様を実行します。結果が一致すると次のように表示します。
+The [comparison program](compare.go) checks the proofs in each file and runs the specifications on the spot. When all results match, it prints the following lines.
 
 ```text
 proofs/Design.lean: 64 graphs agree
 proofs/Shortest.lean: 4096 graphs agree
 ```
 
-個別のグラフの結果は次のコマンドで確認できます。警告もエラーとして扱うため、未完の証明が残っていると検査に失敗します。
+To inspect the results for individual graphs, run each file directly. The commands treat warnings as errors, so an unfinished proof fails the check.
 
 ```sh
 lean -DwarningAsError=true --run proofs/Design.lean
 lean -DwarningAsError=true --run proofs/Shortest.lean
 ```
 
-## 層の設計とパッケージの依存
+## Layer design and package dependencies
 
-[Design.lean](Design.lean) では、同じ層内の import を認め、異なる層の間にだけ `allow` の辺を張ります。経路は少なくとも1本の辺を通るものとします。
+[Design.lean](Design.lean) permits imports within a layer and adds `allow` edges only between distinct layers. A path must traverse at least one edge.
 
-- `reach_iff` と `valid_iff` は、全ての層を列挙すると、設計の判定が次の3条件と一致することを示します。自分の層を禁止していないこと、層間の依存が循環しないこと、許可された依存をたどって禁止先に届かないことです。
-- `project` と `noForbiddenPath` は、有効な設計で、全パッケージがそれぞれ一つの層に属し、全ての層間 import が `allow` に従えば、`denyLayers` で禁止した層には到達できないことを示します。同じ層内で何回 import をたどっても成立します。
+- `reach_iff` and `valid_iff` show that when the vertex list covers all layers, the design passes exactly when three conditions hold. No layer forbids itself, no dependencies between layers form a cycle, and no path of allowed dependencies reaches a forbidden destination.
+- `project` and `noForbiddenPath` show that if a design is valid, every package belongs to exactly one layer, and all imports between layers respect `allow`, then a package cannot reach a layer its own layer forbids via `denyLayers`. The result holds regardless of how many imports stay within a layer.
 
-層を割り当てていない外部パッケージを通る経路には、この証明を適用できません。そのため、clean-go は実際の import も検査します。
+This proof does not cover paths through external packages with no assigned layer. That is why clean-go also checks actual imports.
 
-[ValidateDesign](../internal/policy/design.go) との照合では、`domain`、`shared`、`infra` の間の6本の辺について、全64通りを調べます。各行はグラフの番号、禁止なしで設計が有効か、`domain → infra` を禁止しても有効かを順に表します。冒頭の例は `9 true false` です。
+The comparison with [ValidateDesign](../internal/policy/design.go) covers all 64 combinations of the six directed edges between `domain`, `shared`, and `infra`. Each row gives the graph number, whether the design is valid with no bans, and whether it remains valid when `domain → infra` is forbidden. The opening example produces `9 true false`.
 
-## 違反までの最短経路
+## Shortest paths to forbidden dependencies
 
-[Shortest.lean](Shortest.lean) では、禁止対象に届くまでの import の回数を距離とします。出発点自体が禁止対象に一致しても、違反の判定では少なくとも1回は import をたどります。
+[Shortest.lean](Shortest.lean) measures distance by the number of imports needed to reach a forbidden target. Even when the starting package itself matches the target, a violation must traverse at least one import.
 
-- `within_iff` と `firstHop_none` は、指定した距離以内に経路が存在するかを判定できることを示します。
-- `firstHop_spec` は、返した最初の依存先から実際に禁止対象に届き、その経路が最短であることを示します。最短経路が複数あれば、依存先の一覧で先に現れるものを選びます。
-- `finite_none` は、出発点が禁止対象に含まれない有限グラフでは、頂点数から1を引いた距離まで探索すれば、到達できるかどうかが確定することを示します。循環があっても、最短経路は同じ頂点を二度通りません。最初の1辺は別に調べるため、4頂点なら残りの探索範囲は2辺です。
+- `within_iff` and `firstHop_none` establish whether a path exists within a given distance.
+- `firstHop_spec` shows that the selected first dependency leads to a forbidden target along a shortest path. When several shortest paths exist, the algorithm chooses the first matching dependency in the list.
+- `finite_none` shows that in a finite graph where the starting vertex is outside the target set, a search to a depth of one less than the number of vertices suffices to decide reachability. Even in a graph with cycles, a shortest path never revisits a vertex. The algorithm checks the first edge separately, leaving at most two more edges to explore in a four-vertex graph.
 
-[Graph.Violations](../internal/packages/paths.go) との照合では、`0` から `3` までの4頂点で、自己辺を除く12本の辺の全4,096通りを調べます。依存先は昇順です。各行はグラフの番号、`0` から `3` までの距離、最初の依存先を表します。到達不能なら後ろの2項目は `-1 -1` です。
+The comparison with [Graph.Violations](../internal/packages/paths.go) covers all 4,096 combinations of the 12 directed edges between vertices `0` through `3`, excluding self-loops. Each dependency list is in ascending order. Each row gives the graph number, the distance from `0` to `3`, and the first dependency. If the destination is unreachable, the final two entries are `-1 -1`.
 
-どちらのグラフも、出発点ごとに上記の頂点順で自分以外の行き先を並べ、辺の有無を番号の下位ビットから順に割り当てます。証明の対象は Lean の仕様です。Go のコード全体、設定の読み込み、パッケージの分類、診断文の正しさは証明の対象外です。
+Both comparisons use the vertex order given above. For each source in order, list every destination except the source itself. Starting with the least significant bit of the graph number, each bit indicates whether the corresponding edge exists. The proofs cover the Lean specifications. The full Go implementation, configuration loading, package classification, and diagnostic wording remain outside their scope.
