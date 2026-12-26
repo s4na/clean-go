@@ -5,8 +5,6 @@ root=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 go build -o "$tmp/clean-go" .
-cp -R testdata/shop "$tmp/shop"
-cd "$tmp/shop"
 export PATH="$tmp:$PATH"
 
 expect() {
@@ -21,6 +19,27 @@ expect() {
     fi
 }
 
+diagnostics() (
+    cp -R "$root/testdata/indirect" "$tmp/indirect"
+    cd "$tmp/indirect"
+    expect 1 clean-go check
+    grep -F 'example.com/indirect/domain → example.com/indirect/shared → database/sql' "$tmp/output"
+    sed 's/^{$/{"buildTags":["external"],/' .clean-go.json > "$tmp/external"
+    mv "$tmp/external" .clean-go.json
+    expect 1 clean-go check
+    grep -F 'example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
+    sh "$root/scripts/failures.sh"
+)
+
+case "${1:-all}" in
+    all) diagnostics ;;
+    diagnostics) diagnostics; exit 0 ;;
+    shop) ;;
+    *) echo 'usage: sh scripts/smoke.sh [shop|diagnostics]' >&2; exit 2 ;;
+esac
+
+cp -R "$root/testdata/shop" "$tmp/shop"
+cd "$tmp/shop"
 clean-go init
 cp .clean-go.json "$tmp/original"
 expect 2 clean-go init
@@ -97,19 +116,8 @@ printf 'var Now = t.Now\n' >> internal/domain/stock/probe.go
 expect 1 clean-go check
 grep 'probe.go:6:.*forbidigo' "$tmp/output"
 
-cp -R "$root/testdata/indirect" "$tmp/indirect"
-cd "$tmp/indirect"
-expect 1 clean-go check
-grep -F 'example.com/indirect/domain → example.com/indirect/shared → database/sql' "$tmp/output"
-sed 's/^{$/{"buildTags":["external"],/' .clean-go.json > "$tmp/external"
-mv "$tmp/external" .clean-go.json
-expect 1 clean-go check
-grep -F 'example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
 # Go resolves the escape before constructing its import graph.
-printf '%s\n' 'package stockhttp' '' 'import _ "example.com/shop/internal/adapter/outbound/stocksq\x6c"' > "$tmp/shop/internal/adapter/inbound/stockhttp/probe.go"
-cd "$tmp/shop"
+printf '%s\n' 'package stockhttp' '' 'import _ "example.com/shop/internal/adapter/outbound/stocksq\x6c"' > internal/adapter/inbound/stockhttp/probe.go
 rm internal/domain/stock/probe.go
 expect 1 clean-go check
 grep -F 'example.com/shop/internal/adapter/inbound/stockhttp → example.com/shop/internal/adapter/outbound/stocksql' "$tmp/output"
-
-sh "$root/scripts/failures.sh"

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [go, lint, sample]
+        task: [go, lint, example, sample]
     steps:
       - uses: actions/checkout@v7.0.1
       # Extract in place. Copying the expanded SDK into the tool cache
@@ -36,6 +36,7 @@ jobs:
           echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
           ./go/bin/go version
       - uses: golangci/golangci-lint-action@v10.0.0
+        if: matrix.task != 'example'
         with:
           version: v2.16.0
           install-only: true
@@ -51,17 +52,23 @@ jobs:
             exit 1
           fi
           go test ./...
-          (cd testdata/shop && go test ./...)
           go vet ./...
           go build ./...
+      - name: Check indirect paths and CLI errors
+        if: matrix.task == 'go'
+        run: sh scripts/smoke.sh diagnostics
       - name: Lint
         if: matrix.task == 'lint'
         run: golangci-lint run ./...
-      - name: Exercise the CLI
+      - name: Test the example module
+        if: matrix.task == 'example'
+        working-directory: testdata/shop
+        run: go test ./...
+      - name: Exercise the CLI on the example module
         if: matrix.task == 'sample'
-        # Compile the pure-Go example without inlining. The go job also
-        # builds clean-go with default compiler settings.
+        # Skip optimization only for this CLI run. The go and example jobs
+        # build the tool and test the example with default compiler flags.
         env:
           CGO_ENABLED: '0'
-          GOFLAGS: '-gcflags=all=-l'
-        run: sh scripts/smoke.sh
+          GOFLAGS: '"-gcflags=all=-N -l"'
+        run: sh scripts/smoke.sh shop
