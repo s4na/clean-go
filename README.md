@@ -197,3 +197,5 @@ jobs:
 - `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
 - `golangci-lint run ./...` で本体を検査します。
 - `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
+
+依存経路の判定を変更したときは、[Lean の証明と Go の照合手順](proofs/README.md)に従って `go run ./proofs` を実行できます。Lean はこの照合でのみ使います。
