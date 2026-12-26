@@ -39,7 +39,7 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 			})
 		}
 		if rules.LocalInterfaces && input {
-			checkOwner(info.TypeOf(expr), func(owner *types.TypeName) {
+			checkOwner(info.TypeOf(expr), map[types.Type]bool{}, func(owner *types.TypeName) {
 				if owner.Pkg() == nil {
 					return
 				}
@@ -94,25 +94,40 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 	}
 }
 
-// Only the interface accepted by a consumer is an ownership decision.
-// Embedded implementation details of arbitrary dependency types are not.
-func checkOwner(t types.Type, report func(*types.TypeName)) {
-	switch x := types.Unalias(t).(type) {
+// Follow named containers, including recursive ones. Named structs own their
+// fields, which are checked in the package declaring the struct instead.
+func checkOwner(t types.Type, seen map[types.Type]bool, report func(*types.TypeName)) {
+	t = types.Unalias(t)
+	if t == nil || seen[t] {
+		return
+	}
+	seen[t] = true
+	visit := func(next types.Type) { checkOwner(next, seen, report) }
+	switch x := t.(type) {
 	case *types.Named:
-		if _, ok := x.Underlying().(*types.Interface); ok {
+		switch x.Underlying().(type) {
+		case *types.Interface:
 			report(x.Obj())
+		case *types.Struct:
+			return
+		default:
+			visit(x.Underlying())
+		}
+	case *types.Struct:
+		for f := range x.Fields() {
+			visit(f.Type())
 		}
 	case *types.Pointer:
-		checkOwner(x.Elem(), report)
+		visit(x.Elem())
 	case *types.Slice:
-		checkOwner(x.Elem(), report)
+		visit(x.Elem())
 	case *types.Array:
-		checkOwner(x.Elem(), report)
+		visit(x.Elem())
 	case *types.Map:
-		checkOwner(x.Key(), report)
-		checkOwner(x.Elem(), report)
+		visit(x.Key())
+		visit(x.Elem())
 	case *types.Chan:
-		checkOwner(x.Elem(), report)
+		visit(x.Elem())
 	}
 }
 
@@ -136,7 +151,11 @@ func visitType(t types.Type, seen map[types.Type]bool, report func(*types.TypeNa
 		for i := 0; i < x.TypeArgs().Len(); i++ {
 			visit(x.TypeArgs().At(i))
 		}
-		visit(x.Underlying())
+		if fields, ok := x.Underlying().(*types.Struct); ok {
+			visitFields(x, fields, visit)
+		} else {
+			visit(x.Underlying())
+		}
 	case *types.Pointer:
 		visit(x.Elem())
 	case *types.Array:
@@ -149,11 +168,7 @@ func visitType(t types.Type, seen map[types.Type]bool, report func(*types.TypeNa
 	case *types.Chan:
 		visit(x.Elem())
 	case *types.Struct:
-		for f := range x.Fields() {
-			if f.Exported() {
-				visit(f.Type())
-			}
-		}
+		visitFields(x, x, visit)
 	case *types.Interface:
 		for m := range x.ExplicitMethods() {
 			visit(m.Type())
@@ -175,4 +190,37 @@ func visitType(t types.Type, seen map[types.Type]bool, report func(*types.TypeNa
 			visit(x.Term(i).Type())
 		}
 	}
+}
+
+// An unexported embedded field can still promote exported fields. Resolve
+// each such selector on the original type to skip shadowed or ambiguous names.
+func visitFields(root types.Type, fields *types.Struct, visit func(types.Type)) {
+	seen := map[*types.Struct]bool{}
+	var walk func(*types.Struct)
+	walk = func(s *types.Struct) {
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		for f := range s.Fields() {
+			if f.Exported() {
+				if s != fields {
+					obj, _, _ := types.LookupFieldOrMethod(root, true, nil, f.Name())
+					if obj != f {
+						continue
+					}
+				}
+				visit(f.Type())
+			} else if f.Embedded() {
+				t := types.Unalias(f.Type())
+				if p, ok := t.(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				if inner, ok := t.Underlying().(*types.Struct); ok {
+					walk(inner)
+				}
+			}
+		}
+	}
+	walk(fields)
 }

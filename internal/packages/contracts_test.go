@@ -106,3 +106,79 @@ func use(existing data.DB){ _=existing.NewSession(); _=data.News() }
 		t.Fatalf("allowed assembly: %v, %v", g, err)
 	}
 }
+
+func TestPromotedContractFields(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"model/record.go": `package model
+import "database/sql"
+type payload struct{ Text sql.NullString }
+type wrapper struct{ *payload }
+type Record struct{ wrapper }
+type Hidden struct{ data payload }
+type Shadow struct{ payload; Text string }
+type other struct{ Text bool }
+type Ambiguous struct{ payload; other }
+type WithMethod struct{ payload }
+func (WithMethod) Text() {}
+type cycle struct{ *cycle }
+type Recursive struct{ cycle }
+`,
+		"app/api.go": `package app
+import "example.org/shop/model"
+func Expose() model.Record { return model.Record{} }
+func hidden(model.Hidden) {}
+func shadow(model.Shadow) {}
+func ambiguous(model.Ambiguous) {}
+func method(model.WithMethod) {}
+func recursive(model.Recursive) {}
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"model"}, DenyTypes: []string{"database/sql"}},
+		"model": {Dirs: []string{"model"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 1 || g.Findings[0].At.Line != 3 || !strings.Contains(g.Findings[0].Detail, "database/sql.NullString") {
+		t.Fatalf("expected only the promoted Record.Text field, got %v", g.Findings)
+	}
+}
+
+func TestLocalInterfaceContainers(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"model/port.go": `package model
+type Port interface{ Save() error }
+type Service struct{ P Port }
+`,
+		"app/api.go": `package app
+import "example.org/shop/model"
+type Ports []model.Port
+type Recursive map[model.Port]Recursive
+func Use(Ports) {}
+func Accept(struct{ P *model.Port }) {}
+func Walk(Recursive) {}
+func Other(model.Service) {}
+func Return() Ports { return nil }
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"model"}, LocalInterfaces: true},
+		"model": {Dirs: []string{"model"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 3 {
+		t.Fatalf("expected only container inputs, got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		if f.Rule != "layers.app.localInterfaces" || f.At.Line != i+5 || !strings.Contains(f.Detail, module+"/model.Port") {
+			t.Errorf("unexpected %v", f)
+		}
+	}
+}
