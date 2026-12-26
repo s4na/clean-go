@@ -17,7 +17,7 @@ domain → shared → database/sql
 Go 1.27.4 と golangci-lint v2.16.0 を[準備](docs/getting-started.ja.md)します。`go.mod` があるディレクトリで次のコマンドを実行します。既に `.clean-go.json` があれば `init` は省いてください。
 
 ```sh
-go install github.com/s4na/clean-go@61743dcff701
+go install github.com/s4na/clean-go@f00555556534
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go init

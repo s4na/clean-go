@@ -26,8 +26,8 @@ layers.domain.denyPackages[database/sql]: example.com/indirect/domain → exampl
 
 | 診断 | 確認する箇所 |
 | --- | --- |
-| `no matching layer` | 表示されたパッケージのディレクトリを、担当する層の `dirs` に追加します。 |
-| `multiple matching layers` | 例えば `internal` と `internal/domain` のように重なった指定を解消します。 |
+| `no matching layer` | 表示されたパッケージだけを指定する場合は `exactDirs` に、配下も含める場合は `dirs` にディレクトリを追加します。 |
+| `multiple matching layers` | 親と子が別の層に属する場合は、[親のディレクトリを `exactDirs` に移します](configuration.ja.md#親と子のパッケージを別の層に割り当てる)。 |
 | `cycle in allowed layers` | 表示された経路の `allow` を見直します。必要なら呼び出し側に interface を定義します。 |
 | `depguard` | 報告された行の import を確認します。DB 固有の変換などを outbound へ移します。 |
 | `forbidigo` | 現在時刻を呼び出し側から渡します。 |

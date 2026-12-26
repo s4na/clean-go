@@ -48,4 +48,6 @@ The comparison with [ValidateDesign](../internal/policy/design.go) covers all 64
 
 The comparison with [Graph.Violations](../internal/packages/paths.go) covers all 4,096 combinations of the 12 directed edges between vertices `0` through `3`, excluding self-loops. Each dependency list is in ascending order. Each row gives the graph number, the distance from `0` to `3`, and the first dependency. If the destination is unreachable, the final two entries are `-1 -1`.
 
+For each graph, the comparison also checks `denyExactPackages` after adding a direct import of `3/v3` from `0`. The new package imports nothing, so the distance and first hop to `3` must stay the same.
+
 Both comparisons use the vertex order given above. For each source in order, list every destination except the source itself. Starting with the least significant bit of the graph number, each bit indicates whether the corresponding edge exists. The proofs cover the Lean specifications. The full Go implementation, configuration loading, package classification, and diagnostic wording remain outside their scope.

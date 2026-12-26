@@ -8,9 +8,11 @@
 | --- | --- |
 | `module` | 対象の `go.mod` にあるモジュールパス |
 | `layers.<name>.dirs` | モジュールからの相対パスの配列。子孫を含み、`.` だけは直下のファイルに限定 |
+| `layers.<name>.exactDirs` | モジュールからの相対パスの配列。各ディレクトリ直下のパッケージだけが対象 |
 | `allow` | 直接 import できる別の層の名前。同じ層の中では常に許可 |
 | `denyLayers` | 他の層や外部モジュールを経由しても到達してはいけない層 |
 | `denyPackages` | 依存を禁止する import パス。サブパッケージも対象 |
+| `denyExactPackages` | 直接・間接の依存を禁止する import パス。完全一致だけが対象 |
 | `forbid` | 層ごとに禁止する標準ライブラリの関数。例は `["time.Now", "os.Getenv"]` |
 | `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
 | `denyTypes` | 宣言で使用を禁止する型の提供元の import パス。配下を含む |
@@ -23,6 +25,32 @@
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](../PLAN.ja.md) には domain、usecase、inbound、outbound、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
+
+### 親と子のパッケージを別の層に割り当てる
+
+`api/ports` で interface を定義し、`api/ports/memory` で実装するとします。次の設定では、`usecase` は `api/ports` を import できますが、`api/ports/memory` を直接 import すると違反になります。`cmd` が実装を選んで渡します。
+
+```json
+{
+  "module": "example.com/shop",
+  "layers": {
+    "ports": {"exactDirs": ["api/ports"], "allow": []},
+    "memory": {"dirs": ["api/ports/memory"], "allow": ["ports"]},
+    "usecase": {
+      "dirs": ["internal/usecase"],
+      "allow": ["ports"],
+      "denyExactPackages": ["example.org/price"]
+    },
+    "cmd": {"dirs": ["cmd"], "allow": ["usecase", "ports", "memory"]}
+  }
+}
+```
+
+`exactDirs` は単独でも `dirs` と併用しても使えます。子パッケージは別途指定します。この例で `api/ports` を `dirs` に入れると、`api/ports/memory` が二つの層に当てはまります。片方のパスがより具体的でも、clean-go は重複を報告します。
+
+`usecase` は `example.org/price/v3` を import できます。ただし、そのパッケージが `example.org/price` を import すると違反になります。両方を禁止するには `denyPackages` に `example.org/price` を指定します。
+
+この例では Portainer（[zlib ライセンス](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/LICENSE)）の構成を参考にしました。[親パッケージで interface を定義](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/dataservices/interface.go#L95-L100)し、[子パッケージで実装](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/dataservices/edgestack/edgestack.go#L1-L26)しています。lint では[旧版の import だけを禁止し、後継版を許可](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/.golangci.yaml#L76-L81)しています。
 
 ### 機能間の依存を制限する
 

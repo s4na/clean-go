@@ -26,8 +26,8 @@ In the [inventory example](../testdata/shop), availability defines the inventory
 
 | Diagnostic | What to check |
 | --- | --- |
-| `no matching layer` | Add the reported package’s directory to the appropriate layer’s `dirs`. |
-| `multiple matching layers` | Remove overlapping paths such as `internal` and `internal/domain`. |
+| `no matching layer` | Use `exactDirs` for the reported package alone or `dirs` for the whole subtree. |
+| `multiple matching layers` | If a parent package belongs to a different layer than its children, [move the parent to `exactDirs`](configuration.md#assign-a-parent-package-and-its-children-to-different-layers). |
 | `cycle in allowed layers` | Review `allow` along the reported path. Consider defining an interface in the calling package. |
 | `depguard` | Check the import on the reported line. Move database-specific conversions to the outbound layer. |
 | `forbidigo` | Have the caller supply the current time. |
