@@ -151,6 +151,10 @@ golangci-lint config verify -c "$tmp/lint.json"
 | `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
 | `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
 
+## Google の Go スタイルガイドを使う
+
+`.clean-go.json` の最上位に `"googleStyle": true` を加えると、`clean-go check` がテストコードも含めて、エラー処理、コンテキスト、命名、並行処理などを検査します。`clean-go config --style` で設定を確認できます。[検出例とレビューの観点](docs/google-go.md)に、設計意図を読んで判断する項目もまとめています。
+
 ## GitHub Actions で使う
 
 対象モジュールがリポジトリ直下にある場合の例です。既に Go と golangci-lint を用意するジョブがあれば、最後の2ステップを追加できます。

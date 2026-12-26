@@ -14,7 +14,7 @@ import (
 	"github.com/s4na/clean-go/internal/policy"
 )
 
-const usage = "usage: clean-go init | config | check"
+const usage = "usage: clean-go init | config [--style] | check"
 
 func main() {
 	code, err := run(os.Args[1:])
@@ -26,7 +26,8 @@ func main() {
 }
 
 func run(args []string) (int, error) {
-	if len(args) != 1 {
+	style := len(args) == 2 && args[0] == "config" && args[1] == "--style"
+	if len(args) != 1 && !style {
 		return 0, errors.New(usage)
 	}
 	switch args[0] {
@@ -51,6 +52,14 @@ func run(args []string) (int, error) {
 	c, err := policy.Parse(data, module)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", policy.Filename, err)
+	}
+	if style {
+		data, err := lintconfig.Style(c.BuildTags)
+		if err != nil {
+			return 0, err
+		}
+		_, err = os.Stdout.Write(append(data, '\n'))
+		return 0, err
 	}
 	project, err := projectLint()
 	if err != nil {
