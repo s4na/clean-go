@@ -99,6 +99,10 @@ cmp "$tmp/mod.before" go.mod
 
 [初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
 
+### 機能間の依存を制限する
+
+同じ層にある注文と請求のコードを分離したいときは、`features` で機能ごとのディレクトリと公開するパッケージを指定します。機能の外からは、層のルールで許可されていても非公開パッケージを直接 import できません。[機能ごとの設定例](docs/features.md) を参照してください。
+
 ### 設計の矛盾を見つける
 
 `domain` の `denyLayers` に `infra` がある場合、`domain → shared` と `shared → infra` を同時に許可すると、実装前でも `config` と `check` が `domain → shared → infra` を報告します。どちらの許可が不要かを確認してください。別の層を経由して元の層に戻る循環もエラーになります。
