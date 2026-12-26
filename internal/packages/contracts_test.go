@@ -61,6 +61,48 @@ func many(...m.Text) {}
 	}
 }
 
+func TestNamedInterfaceProvider(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"ports/api.go": `package ports
+type Reader[T any] interface{ Read() T }
+type Store interface{ Save() error }
+`,
+		"ports/child/api.go": "package child\ntype Reader interface{ Read() int }\n",
+		"app/api.go": `package app
+import (
+	"example.org/shop/ports"
+	"example.org/shop/ports/child"
+)
+type Source = ports.Reader[int]
+type Reader = ports.Store
+func Accept(Source, ports.Reader[string]) {}
+func Save(func(Reader)) {}
+func Nested(child.Reader) {}
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app": {
+			Dirs: []string{"app"}, Allow: []string{"ports"}, LocalInterfaces: true,
+			InterfaceProviders: []string{module + "/ports#Reader"},
+		},
+		"ports": {Dirs: []string{"ports"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"example.org/shop/ports.Store", "example.org/shop/ports/child.Reader"}
+	if len(g.Findings) != len(want) {
+		t.Fatalf("expected only the sibling and child interfaces, got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		if f.Rule != "layers.app.localInterfaces" || !strings.Contains(f.Detail, want[i]) {
+			t.Errorf("want %s, got %v", want[i], f)
+		}
+	}
+}
+
 func TestConstruction(t *testing.T) {
 	env := project(t, map[string]string{
 		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",

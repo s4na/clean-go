@@ -118,6 +118,12 @@ var cases = []mutation{
 		assertion: "got [app/api.go:8:",
 	},
 	{
+		id: "broaden-interface-exception", file: "internal/policy/config.go", test: "TestInterfaceProviders",
+		before:    `slices.Contains(l.InterfaceProviders, pkg+"#"+name)`,
+		after:     `slices.ContainsFunc(l.InterfaceProviders, func(p string) bool { return strings.HasPrefix(p, pkg+"#") })`,
+		assertion: "permission for shop/ports.Reader = true, want false",
+	},
+	{
 		id: "check-returned-interfaces", file: "internal/packages/contracts.go", test: "TestLocalInterfaceContainers",
 		before: `if rules.LocalInterfaces && input {`, after: `if rules.LocalInterfaces {`,
 		assertion: "expected only container inputs, got",
