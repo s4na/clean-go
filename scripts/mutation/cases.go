@@ -8,6 +8,26 @@ type mutation struct {
 
 var cases = []mutation{
 	{
+		id: "ignore-grouped-sql", file: "internal/source/sql.go", test: "TestInspectSQL",
+		before: `switch v := ast.Unparen(e).(type) {`, after: `switch v := e.(type) {`,
+		assertion: "SQL findings for",
+	},
+	{
+		id: "accept-empty-reason", file: "internal/optional/directives/reasons.go", test: "TestInspectReasons",
+		before: `strings.IndexFunc(reason, unicode.IsLetter) < 0`, after: `strings.IndexFunc(reason, unicode.IsLetter) < 0 && reason == ""`,
+		assertion: "directive findings =",
+	},
+	{
+		id: "forget-tagged-import", file: "internal/source/check.go", test: "TestSourcePermissions",
+		before: `delete(unused, edge{from, to})`, after: `_ = unused`,
+		assertion: "source permission findings",
+	},
+	{
+		id: "keep-unused-sql-exception", file: "internal/source/check.go", test: "TestSourcePermissions",
+		before: `if !exceptions[file] {`, after: `if false {`,
+		assertion: "source permission findings",
+	},
+	{
 		id: "direct-only", file: "internal/policy/design.go", test: "TestDesignCounterexample",
 		before: `if denied[to] {`, after: `if from == start && denied[to] {`,
 		assertion: "expected the full forbidden path",

@@ -33,6 +33,7 @@ func TestCoreConfig(t *testing.T) {
 		{"", "googleStyle"},
 		{`"googleStyle":false,"generalLint":true,`, "generalLint"},
 		{`"googleStyle":true,"generalLint":false,`, "googleStyle"},
+		{`"googleStyle":false,"generalLint":false,"source":{"requireReasons":["nolint"]},`, "source.requireReasons"},
 	} {
 		config := `{"module":"shop",` + tc.options + `"layers":{"shop":{"dirs":["."]}}}`
 		if err := os.WriteFile(policy.Filename, []byte(config), 0600); err != nil {

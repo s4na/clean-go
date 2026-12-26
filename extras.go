@@ -3,9 +3,11 @@
 package main
 
 import (
+	"github.com/s4na/clean-go/internal/optional/directives"
 	"github.com/s4na/clean-go/internal/optional/googlestyle"
 	"github.com/s4na/clean-go/internal/optional/projectlint"
 	"github.com/s4na/clean-go/internal/policy"
+	"github.com/s4na/clean-go/internal/source"
 )
 
 func defaultConfig(module string) policy.Config {
@@ -23,3 +25,5 @@ func styleConfig(tags []string) ([]byte, error) {
 func selectProject(enabled bool) (file string, standard bool, err error) {
 	return projectlint.Select(enabled)
 }
+
+func reasonCheck() source.ReasonCheck { return directives.Inspect }
