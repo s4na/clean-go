@@ -4,18 +4,21 @@
 
 ## Installation
 
-Install Go 1.27.4 and golangci-lint v2.16.0 and put both on your `PATH`. clean-go requires this exact version of golangci-lint. It never installs tools during a check.
+Install [Go 1.27.4](https://go.dev/dl/#go1.27.4) and [golangci-lint v2.16.0](https://github.com/golangci/golangci-lint/releases/tag/v2.16.0) and put both on your `PATH`. clean-go requires this exact version of golangci-lint. It never installs tools during a check.
 
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@a01e99e3de51
+go install github.com/s4na/clean-go@latest
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
+clean-go --version
 clean-go --help
 ```
 
-The command above pins a tested commit. To install from your working tree, run `go install .` at the repository root.
+To upgrade, read the [latest release notes](https://github.com/s4na/clean-go/releases/latest) and run the same `go install` command again. Check the installed version with `clean-go --version`.
+
+To use the same version locally and in [CI](ci.md), specify a tag with a command like `go install github.com/s4na/clean-go@v0.1.0`. To install from your working tree, run `go install .` at the repository root.
 
 ## Try it in a new module
 
