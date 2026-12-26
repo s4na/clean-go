@@ -33,6 +33,8 @@ baseline: 1 new, 2 known, 1 resolved
 
 First confirm that there are no new findings. Then remove resolved entries so the check can catch those violations if they recur. Use the same OS, build tags, Go version, and golangci-lint version as CI.
 
+Use the same [lint options](configuration.md#configure-lint-checks) for `baseline` and `check`. Enabling `googleStyle` or `generalLint` can surface new findings on unchanged code. Disabling either can mark findings as resolved even if the code still has the issue.
+
 When matching file diagnostics against the baseline, clean-go compares the messages as well as the code. If a tool update changes the wording or switches messages to English, existing violations may appear as new. Before replacing the baseline, compare the results from both tool versions on the same code.
 
 ```sh
@@ -48,6 +50,6 @@ git diff -- .clean-go-baseline.json
 - For dependency violations, clean-go compares the rule and the entire dependency path. A change in an intermediate package produces a new finding.
 - For file diagnostics, it uses the rule, relative path, message, and source line. Inside a function or method, it also includes the function name and any receiver type. It ignores the line number and leading and trailing whitespace. Moving or renaming code can produce a new finding. So can a change to a line number embedded in the message itself.
 - When multiple findings match, clean-go reports the number in excess of the baseline count. It cannot distinguish two sets of findings with identical details and counts. For example, you could remove a violation and add an identical line elsewhere in the same function.
-- The file stores the format version, module name, and a SHA-256 digest and count for each distinct finding. The original source lines and messages stay out of the file. Both comparison and generation disable lint issue limits and diff filters. They count findings from architectural checks, project lint, and optional style checks separately, even when several checks flag the same code.
+- The file stores the format version, module name, and a SHA-256 digest and count for each distinct finding. The original source lines and messages stay out of the file. Both comparison and generation disable lint issue limits and diff filters. Every finding counts, including duplicates when general lint and style checks report the same issue.
 
 [All guides](README.md)

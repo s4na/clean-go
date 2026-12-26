@@ -4,23 +4,26 @@
 
 [Go Style Best Practices](https://google.github.io/styleguide/go/best-practices.html) は、状況に応じて設計や書き方を選ぶためのガイドです。clean-go では、一部の推奨事項に関連する問題を golangci-lint で検出できます。検査が通っても、例えば「この interface を公開する必要があるか」は、呼び出し側を読んで判断します。
 
-## 追加の検査を有効にする
+## スタイル検査を設定する
 
-`.clean-go.json` の最上位に `"googleStyle": true` を追加して、モジュール直下で `clean-go check` を実行します。省略時は無効です。
+`clean-go check` と `clean-go baseline` は既定でスタイル検査を実行します。無効にするには `.clean-go.json` の最上位に `"googleStyle": false` を指定します。
+
+CI で通常の lint を別に実行している場合は、次の例のように clean-go でスタイルと設計だけを検査できます。
 
 ```json
 {
   "module": "example.com/orders",
   "googleStyle": true,
+  "generalLint": false,
   "layers": {
     "domain": {"dirs": ["internal/domain"], "allow": []}
   }
 }
 ```
 
-`clean-go config --style` で追加検査の設定を確認できます。設計の検査や既存の lint 設定とは別に実行するため、同じリンターを有効にしていると指摘が重なることがあります。
+スタイル検査が無効でも、モジュール直下で `clean-go config --style` を実行するとルールを確認できます。スタイル検査と[通常の lint](configuration.ja.md#lint-の設定) は別々に実行します。両方が `errcheck` などの同じリンターを使うと、同じ指摘が2回表示されることがあります。片方を無効にしても、もう片方の検査は続きます。
 
-追加検査は `buildTags` を引き継ぎ、`_test.go` も解析します。テスト自体の実行には `go test ./...` を使います。Go の規約に沿った `// Code generated ... DO NOT EDIT.` があるファイルはスタイルの指摘から除きます。生成コードも型検査に通る必要があります。
+スタイル検査は `buildTags` を引き継ぎ、`_test.go` も解析します。テスト自体の実行には `go test ./...` を使います。Go の規約に沿った `// Code generated ... DO NOT EDIT.` があるファイルはスタイルの指摘から除きます。生成コードも型検査に通る必要があります。
 
 ## 自動で検出する例
 
@@ -37,7 +40,7 @@
 
 Context の引数順は [Go Style Decisions の Contexts](https://google.github.io/styleguide/go/decisions.html#contexts) に従います。revive は `context.Context` という表記を検査するため、別名で import すると見逃す場合があります。
 
-`clean-go check` は goimports の指摘を表示し、ファイルは変更しません。[import のグループ分け](https://google.github.io/styleguide/go/decisions.html#import-grouping) のうち、Protocol Buffers などプロジェクト固有の区分はレビューで確認します。
+スタイル検査が有効なときは、`clean-go check` が goimports の指摘を表示し、ファイルは変更しません。[import のグループ分け](https://google.github.io/styleguide/go/decisions.html#import-grouping) のうち、Protocol Buffers などプロジェクト固有の区分はレビューで確認します。
 
 例えば、保存の失敗を別の goroutine で検出した場合、その場で `t.Fatal` を呼ぶと、テスト本体の処理が続いてしまいます。次の例では `Save(ctx context.Context, id int) error` の結果をテスト本体が受け取り、後続の検証に進めるかを判断します。
 

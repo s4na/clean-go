@@ -18,7 +18,8 @@
 | `interfaceProviders` | Full import paths of packages exempt from `localInterfaces` |
 | `constructIn` | Other layers allowed to construct concrete types from this layer |
 | `features` | Top-level mapping of features to directories and public packages |
-| `googleStyle` | Set to `true` at the top level to check style in production and test code. |
+| `googleStyle` | Top-level switch for Google Go Style checks, including tests. Defaults to `true`. |
+| `generalLint` | Top-level switch for the project’s lint configuration or the standard linters. Defaults to `true`. |
 | `buildTags` | Top-level array of build tags, such as `["production"]` |
 
 The [default configuration](../PLAN.md) defines five layers — domain, usecase, inbound, outbound, and cmd. You can omit directories for unused layers. Every package in the target module must match exactly one layer.
@@ -33,6 +34,19 @@ Suppose the `domain` layer’s `denyLayers` list includes `infra`. If you allow 
 
 ## Configure lint checks
 
+`clean-go init` sets `googleStyle` and `generalLint` to `true` in `.clean-go.json`. Both `check` and `baseline` treat each omitted option as `true`, even in existing files. Use JSON booleans for switches. A string or `null` is a configuration error.
+
+| `googleStyle` | `generalLint` | Checks that run |
+| --- | --- | --- |
+| `true` | `true` | Architecture, Google Go Style and general lint |
+| `true` | `false` | Architecture and Google Go Style |
+| `false` | `true` | Architecture and general lint |
+| `false` | `false` | Architecture only |
+
+With `generalLint` enabled, clean-go looks for one of `.golangci.yml`, `.golangci.yaml`, `.golangci.toml` or `.golangci.json` in the module root. It runs the project’s checks separately if it finds a file. Otherwise it includes the `standard` linters in the generated configuration. Set `"generalLint": false` to skip the search and the `standard` set.
+
+Even with both options off, all configured architecture rules still apply. clean-go requires golangci-lint for checks such as `depguard` for imports and `forbidigo` for prohibited calls.
+
 By default, the `denyPackages` list for both the domain and usecase layers includes `database/sql` and `net/http`. This blocks direct and indirect dependencies on both packages and their subpackages.
 To have callers supply the current time, add `"forbid": ["time.Now"]` to the domain layer. The check catches aliased imports and still allows `time.Time`. You can also [set rules per layer](purity.md) for randomness, environment variables, file access, and global variables.
 
@@ -44,7 +58,7 @@ clean-go config > "$tmp/lint.json"
 golangci-lint config verify -c "$tmp/lint.json"
 ```
 
-`clean-go check` writes the same configuration to a temporary file and removes it after the check. If the module root contains `.golangci.yml`, `.golangci.yaml`, `.golangci.toml`, or `.golangci.json`, clean-go runs those checks separately. Findings from either run cause the check to fail. clean-go disables automatic fixes and writing reports to files. If no project configuration exists, it also runs the standard linters.
+`clean-go check` uses temporary files for generated configurations and removes them after the check. A finding from any enabled check causes the command to fail. clean-go disables automatic fixes and writing reports to files.
 
 ## Check type and implementation boundaries
 
@@ -52,7 +66,7 @@ Use `denyTypes` to catch database types in parameters and return values. Enable 
 
 ## Use Google Go Style
 
-In `.clean-go.json`, add `"googleStyle": true` at the top level. Then `clean-go check` inspects error handling, contexts, naming, concurrency, and more, including in tests. Run `clean-go config --style` to inspect these checks. The [examples and code review guide](google-go.md) also cover decisions that require understanding the design.
+The style checks cover error handling, contexts, naming and concurrency, including in tests. Run `clean-go config --style` to inspect the rules even when `googleStyle` is `false`. The [examples and code review guide](google-go.md) also cover decisions that require understanding the design.
 
 ## Scope and limitations
 

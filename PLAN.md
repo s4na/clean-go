@@ -28,7 +28,7 @@ The defaults allow imports within each layer. The table shows which other layers
 - [x] By default, forbid dependencies from domain and usecase on `database/sql`, `net/http`, and their subpackages. Test that allowing the standard library as a whole cannot override these restrictions.
 - [x] Let projects ban `time.Now` in domain with `forbidigo`. Detect aliased imports and allow `time.Time`.
 - [x] Have `clean-go config` write the generated configuration to standard output. Use the same generator in `check` and pass a temporary file to `golangci-lint run -c`. Resolve paths relative to the target module and remove the temporary file on exit.
-- [x] If a project already has a golangci-lint configuration, run its checks separately. Otherwise, include the standard checks. Fail if either set of checks finds violations. Pass `--fix=false` and verify that source files and configuration stay unchanged even when the project enables automatic fixes.
+- [x] With `generalLint` enabled, run the project’s golangci-lint configuration separately or include the standard linters if no configuration exists. When disabled, skip both the configuration search and the standard set. Fail on findings from any enabled check. Pass `--fix=false` and verify that source files and configuration stay unchanged even when the project enables automatic fixes.
 - [x] Validate the generated configuration with `golangci-lint config verify -c <file>` and an actual `run`. Include one violation that only the project's configuration catches and one that only the generated configuration catches.
 
 ## 3. Validate the design rules
@@ -58,10 +58,10 @@ The defaults allow imports within each layer. The table shows which other layers
 - [x] Use [layer-specific rules](docs/purity.md) to check access to clocks, random numbers, environment variables, files, and global variables.
 - [x] Define [public packages for each feature](docs/features.md) and detect direct imports of private packages from outside the feature.
 - [x] Check [type boundaries and dependency wiring](docs/contracts.md) for exposed database types, interface ownership, and where concrete types are instantiated.
-- [x] Offer optional checks based on [Google Go Style](docs/google-go.md) and document what to look for during code review.
+- [x] Enable [Google Go Style](docs/google-go.md) and general lint by default, even when the settings are omitted. Verify all four [option combinations](docs/configuration.md#configure-lint-checks) in `check` and `baseline`. Keep architecture rules active and document what to look for during code review.
 - [x] Use a [baseline](docs/baseline.md) to distinguish new violations from existing ones.
 - [x] Check the [Lean proofs](proofs/README.md) and compare the specifications with Go across all 64 three-layer graphs and all 4,096 four-vertex graphs.
-- [x] Use [mutation testing](scripts/mutation/README.md) to alter individual checks and detect all 23 registered mutations.
+- [x] Use [mutation testing](scripts/mutation/README.md) to alter individual checks and detect all 25 registered mutations.
 
 ## 6. First release checklist
 
