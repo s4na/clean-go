@@ -99,8 +99,7 @@ var cases = []mutation{
 	},
 	{
 		id: "ignore-anonymous-interface", file: "internal/packages/contracts.go", test: "TestLocalInterfaceContainers",
-		before:    "case *types.Interface:\n\t\tfor embedded := range x.EmbeddedTypes() {\n\t\t\tvisit(embedded)\n\t\t}",
-		after:     "case *types.Interface: return",
+		before: "visit(embedded)", after: "_ = embedded",
 		assertion: "expected only container inputs, got",
 	},
 	{
