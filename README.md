@@ -94,7 +94,8 @@ cmp "$tmp/mod.before" go.mod
 | `allow` | 直接 import できる別の層の名前。同じ層の中では常に許可 |
 | `denyLayers` | 他の層や外部モジュールを経由しても到達してはいけない層 |
 | `denyPackages` | 依存を禁止する import パス。サブパッケージも対象 |
-| `forbid` | 層ごとに禁止する識別子。現在は `["time.Now"]` に対応 |
+| `forbid` | 層ごとに禁止する標準ライブラリの関数。例は `["time.Now", "os.Getenv"]` |
+| `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
@@ -106,7 +107,7 @@ cmp "$tmp/mod.before" go.mod
 ## lint の設定
 
 初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
-現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
+現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。乱数、環境変数、ファイル操作やグローバル変数の扱いも[層ごとに設定できます](docs/purity.md)。
 
 `clean-go config` は設計の検査に使う golangci-lint 設定をJSONで表示します。例えば、次の手順で設定の内容と形式を確認できます。
 
