@@ -6,10 +6,10 @@
 
 文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](../.github/workflows/check.yml) が `ubuntu-slim` で次の4組を並列に実行します。手元でもリポジトリのルートで同じ検査項目を確認できます。
 
-- `go` では `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。`sh scripts/smoke.sh diagnostics` で間接依存とエラー時の挙動も確認します。
-- `lint` では `golangci-lint run ./...` で本体を検査します。`bash scripts/test-release-version.sh` で一時的な Git リポジトリを作り、リリース番号の決め方も検証します。
-- `example` では `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)` を実行します。初回ビルドを短縮するため、Go 標準ライブラリの最適化とインライン化を省きます。サンプル本体とテストには通常のコンパイラ設定を使います。
-- `sample` では `sh scripts/smoke.sh shop` で在庫サンプルを一時ディレクトリにコピーし、CLI の動作を確認します。
+- `go` では `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
+- `lint` では `golangci-lint run ./...` で本体を検査します。`bash scripts/test-release-version.sh` で一時的な Git リポジトリを作り、リリース番号の決め方を検証します。`sh scripts/smoke.sh diagnostics` で間接依存とエラー時の挙動も確認します。
+- `example` では `(cd testdata/shop && go test -gcflags='std=-N -l -dwarf=false' ./...)` を実行します。初回ビルドを短縮するため、Go 標準ライブラリの最適化、インライン化、デバッグ情報の生成を省きます。サンプル本体とテストには通常のコンパイラ設定を使います。
+- `sample` では `CGO_ENABLED=0 GOFLAGS='"-gcflags=all=-N -l -dwarf=false"' sh scripts/smoke.sh shop` で在庫サンプルを一時ディレクトリにコピーし、CLI の動作を確認します。このジョブでは、すべてのパッケージでデバッグ情報の生成を省きます。
 
 手元で CLI の検査をまとめて実行するには `sh scripts/smoke.sh` を使います。
 

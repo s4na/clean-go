@@ -56,25 +56,25 @@ jobs:
           go test ./...
           go vet ./...
           go build ./...
-      - name: Check indirect paths and CLI errors
-        if: matrix.task == 'go'
-        run: sh scripts/smoke.sh diagnostics
       - name: Lint
         if: matrix.task == 'lint'
         run: golangci-lint run ./...
       - name: Check automatic release numbering
         if: matrix.task == 'lint'
         run: bash scripts/test-release-version.sh
+      - name: Check indirect paths and CLI errors
+        if: matrix.task == 'lint'
+        run: sh scripts/smoke.sh diagnostics
       - name: Test the example module
         if: matrix.task == 'example'
         working-directory: testdata/shop
-        # Compiling net/http and its dependencies dominates a cold run.
+        # Skip debug symbols in the two temporary sample builds.
         # Keep normal compiler flags for the example and its tests.
-        run: go test -gcflags='std=-N -l' ./...
+        run: go test -gcflags='std=-N -l -dwarf=false' ./...
       - name: Exercise the CLI on the example module
         if: matrix.task == 'sample'
-        # The go job already builds the CLI with default compiler flags.
+        # The go job still builds the CLI with default compiler flags.
         env:
           CGO_ENABLED: '0'
-          GOFLAGS: '"-gcflags=all=-N -l"'
+          GOFLAGS: '"-gcflags=all=-N -l -dwarf=false"'
         run: sh scripts/smoke.sh shop
