@@ -17,7 +17,7 @@
 | `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
 | `denyTypes` | 宣言で使用を禁止する型の提供元の import パス。配下を含む |
 | `localInterfaces` | `true` で、同じモジュールの別パッケージが定義した interface の受け取りを検査 |
-| `interfaceProviders` | `localInterfaces` の例外として認めるパッケージの完全な import パス |
+| `interfaceProviders` | `localInterfaces` が有効な場合、指定した interface（`example.org/shop/model#Port`）か、パッケージ（`example.org/shop/model`）で定義したすべての interface を許可。[型の境界](contracts.ja.md#一つの-interface-だけを共有する)を参照。 |
 | `constructIn` | この層の具象型を生成できる他の層の名前 |
 | `features` | 最上位に指定する機能ごとのディレクトリと公開するパッケージ |
 | `googleStyle` | テストを含む Google Go Style の検査を最上位で指定。既定値は `true` |

@@ -17,7 +17,7 @@
 | `forbidGlobals` | Set to `true` to restrict package-level variable declarations. |
 | `denyTypes` | Import paths whose types cannot appear in declarations, including types from subpackages |
 | `localInterfaces` | Set to `true` to flag inputs that use interfaces defined in other packages of the same module. |
-| `interfaceProviders` | Full import paths of packages exempt from `localInterfaces` |
+| `interfaceProviders` | With `localInterfaces` enabled, allow a specific interface (`example.org/shop/model#Port`) or all interfaces defined in one package (`example.org/shop/model`). See [type boundaries](contracts.md#share-one-interface). |
 | `constructIn` | Other layers allowed to construct concrete types from this layer |
 | `features` | Top-level mapping of features to directories and public packages |
 | `googleStyle` | Top-level switch for Google Go Style checks, including tests. Defaults to `true`. |
