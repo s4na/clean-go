@@ -18,7 +18,8 @@
 | `interfaceProviders` | `localInterfaces` の例外として認めるパッケージの完全な import パス |
 | `constructIn` | この層の具象型を生成できる他の層の名前 |
 | `features` | 最上位に指定する機能ごとのディレクトリと公開するパッケージ |
-| `googleStyle` | 最上位に `true` を指定するとテストを含むスタイル検査も実行 |
+| `googleStyle` | テストを含む Google Go Style の検査を最上位で指定。既定値は `true` |
+| `generalLint` | プロジェクトの lint 設定または標準リンターによる検査を最上位で指定。既定値は `true` |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](../PLAN.ja.md) には domain、usecase、inbound、outbound、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
@@ -33,6 +34,19 @@
 
 ## lint の設定
 
+`clean-go init` は `.clean-go.json` に `"googleStyle": true` と `"generalLint": true` を書き込みます。既存のファイルでも、`check` と `baseline` は省略された項目をそれぞれ `true` と扱います。設定には JSON の真偽値を使ってください。文字列や `null` を指定すると設定エラーになります。
+
+| `googleStyle` | `generalLint` | 実行する検査 |
+| --- | --- | --- |
+| `true` | `true` | 設計、Google Go Style、通常の lint |
+| `true` | `false` | 設計と Google Go Style |
+| `false` | `true` | 設計と通常の lint |
+| `false` | `false` | 設計のみ |
+
+`generalLint` が有効なときは、モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかを探します。見つかれば、その設定で別途検査します。なければ、生成する設定に標準リンター（`standard`）を含めます。`"generalLint": false` を指定すると、既存設定の探索も `standard` の検査も省きます。
+
+両方を無効にしても、指定した設計ルールはすべて適用されます。`depguard` による import の制限や `forbidigo` による禁止関数の検査に使うため、golangci-lint は引き続き必要です。
+
 初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
 現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。乱数、環境変数、ファイル操作やグローバル変数の扱いも[層ごとに設定できます](purity.ja.md)。
 
@@ -44,7 +58,7 @@ clean-go config > "$tmp/lint.json"
 golangci-lint config verify -c "$tmp/lint.json"
 ```
 
-`clean-go check` は同じ設定を一時ファイルに書き、検査が終わると削除します。モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかがあれば、その設定でも別に検査します。設計の検査と通常の検査のどちらで違反が見つかっても失敗します。自動修正とレポートのファイル出力は無効にします。既存設定がなければ標準のリンターも実行します。
+`clean-go check` は生成した設定を一時ファイルに書き、検査が終わると削除します。有効にした検査のどれか一つでも違反を検出すると失敗します。自動修正とレポートのファイル出力は無効にします。
 
 ## 型と実装の境界を検査する
 
@@ -52,7 +66,7 @@ golangci-lint config verify -c "$tmp/lint.json"
 
 ## Google の Go スタイルガイドを使う
 
-`.clean-go.json` の最上位に `"googleStyle": true` を加えると、`clean-go check` がテストコードも含めて、エラー処理、コンテキスト、命名、並行処理などを検査します。`clean-go config --style` で設定を確認できます。[検出例とレビューの観点](google-go.ja.md)に、設計意図を読んで判断する項目もまとめています。
+テストコードも含めて、エラー処理、コンテキスト、命名、並行処理などを検査します。`googleStyle` が `false` でも `clean-go config --style` でルールを確認できます。[検出例とレビューの観点](google-go.ja.md)に、設計意図を読んで判断する項目もまとめています。
 
 ## 検査の範囲と限界
 

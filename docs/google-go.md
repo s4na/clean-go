@@ -4,21 +4,24 @@
 
 [Go Style Best Practices](https://google.github.io/styleguide/go/best-practices.html) helps you choose designs and coding practices for a particular situation. clean-go uses golangci-lint to detect some problems covered by the guide. Other questions still require reading the callers, such as whether to export an interface.
 
-## Enable the additional checks
+## Configure style checks
 
-Add `"googleStyle": true` at the top level of `.clean-go.json` and run `clean-go check` from the module root. The checks are off by default.
+`clean-go check` and `clean-go baseline` include style checks by default. To skip them, set `"googleStyle": false` at the top level of `.clean-go.json`.
+
+If CI already runs general lint, the following example keeps the style and architecture checks and skips general lint in clean-go.
 
 ```json
 {
   "module": "example.com/orders",
   "googleStyle": true,
+  "generalLint": false,
   "layers": {
     "domain": {"dirs": ["internal/domain"], "allow": []}
   }
 }
 ```
 
-Run `clean-go config --style` to inspect the additional configuration. The style checks run separately from the architecture checks and your project's lint configuration. If you already enable some of the same linters, you may see duplicate findings.
+Run `clean-go config --style` from the module root to inspect the rules even when style checks are disabled. Style and [general lint](configuration.md#configure-lint-checks) run separately. If both run the same linter, such as `errcheck`, a finding can appear twice. Disabling one set of checks leaves the other intact.
 
 The style checks honor `buildTags` and analyze `_test.go` files. Run `go test ./...` to execute the tests. Files with a standard Go `// Code generated ... DO NOT EDIT.` marker are exempt from style findings. Generated code must still pass type checking.
 
@@ -37,7 +40,7 @@ The style checks honor `buildTags` and analyze `_test.go` files. Run `go test ./
 
 The argument order follows [Contexts in Go Style Decisions](https://google.github.io/styleguide/go/decisions.html#contexts). Because revive checks for the spelling `context.Context`, importing the package under an alias can cause it to miss a violation.
 
-`clean-go check` reports goimports findings and leaves files unchanged. Check project-specific [import groups](https://google.github.io/styleguide/go/decisions.html#import-grouping), such as Protocol Buffers, during review.
+With style checks enabled, `clean-go check` reports goimports findings and leaves files unchanged. Check project-specific [import groups](https://google.github.io/styleguide/go/decisions.html#import-grouping), such as Protocol Buffers, during review.
 
 For example, calling `t.Fatal` from a worker goroutine after a failed save leaves the main test goroutine running. Here the test receives the result of `Save(ctx context.Context, id int) error` and decides whether to continue.
 
@@ -92,5 +95,11 @@ If concurrency is irrelevant to the test, call `Save` directly from the test gor
 - Can two stores share a process without changes to one's clock or connection affecting the other? Supply dependencies per instance and avoid mutating variables shared between tests. To restrict package-level variables in a layer, use [`forbidGlobals`](purity.md).
 - If a use case only reads stock levels, can it define a small interface containing just the methods it needs? Consider whether it needs every operation the adapter supports. When an existing concrete type or standard interface suffices and there is no reason to swap implementations, use it.
 - Can the provider expose a concrete return type? If it returns an interface because it selects an implementation on each call, document and test the behavior every implementation must provide.
+
+## Sources and licenses
+
+This guide summarizes and reorganizes selected recommendations from Google’s [Go Style Best Practices](https://google.github.io/styleguide/go/best-practices.html) and [Go Style Decisions](https://google.github.io/styleguide/go/decisions.html) as lint checks and review questions. The Japanese edition translates this adaptation. The source text and the adapted guidance are available under [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
+
+[Google’s licensing notice](https://google.github.io/styleguide/) places the code samples in its guides under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The configuration and Go example on this page were written for clean-go. They and the clean-go implementation use the [MIT License](../LICENSE). No endorsement by Google is implied.
 
 [All guides](README.md)

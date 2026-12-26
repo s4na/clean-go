@@ -9,7 +9,7 @@ Install Go 1.27.4 and golangci-lint v2.16.0 and put both on your `PATH`. clean-g
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@01e146ff01a3
+go install github.com/s4na/clean-go@61743dcff701
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go --help
@@ -45,6 +45,8 @@ clean-go check
 1. In the directory containing `go.mod`, run `clean-go init`. If `.clean-go.json` already exists, the command exits without overwriting it.
 2. Edit `layers` in the generated file to match your directory structure. Keep your existing lint configuration.
 3. Address the findings from `clean-go check` and commit `.clean-go.json`. In CI, run only the `check` command.
+
+**When upgrading**, review the [lint options](configuration.md#configure-lint-checks). Both default to `true` when omitted. If you previously omitted `googleStyle`, set `"googleStyle": false` at the top level to keep the previous behavior. If CI already handles general lint separately, you can also set `"generalLint": false`.
 
 For example, the module `example.com/store` can use the following configuration if its business logic lives in `core` and its database access code lives in `storage`.
 

@@ -30,7 +30,7 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
-      - run: go install github.com/s4na/clean-go@01e146ff01a3
+      - run: go install github.com/s4na/clean-go@61743dcff701
       - run: clean-go check
 ```
 

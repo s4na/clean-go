@@ -17,7 +17,7 @@ domain → shared → database/sql
 Go 1.27.4 と golangci-lint v2.16.0 を[準備](docs/getting-started.ja.md)します。`go.mod` があるディレクトリで次のコマンドを実行します。既に `.clean-go.json` があれば `init` は省いてください。
 
 ```sh
-go install github.com/s4na/clean-go@01e146ff01a3
+go install github.com/s4na/clean-go@61743dcff701
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go init
@@ -31,3 +31,5 @@ clean-go check
 - データベースなしで[在庫確認のサンプルを試す](docs/shop.ja.md)
 - [検査結果の読み方](docs/troubleshooting.ja.md)を見て、直す場所を探す
 - [ガイド一覧](docs/README.ja.md)からディレクトリ構成、ルール、CI の設定を調べる
+
+[MIT ライセンス](LICENSE) · [Google Go Style の出典とライセンス](docs/google-go.ja.md#出典とライセンス)

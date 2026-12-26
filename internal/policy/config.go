@@ -14,7 +14,8 @@ import (
 const Filename = ".clean-go.json"
 
 type Config struct {
-	GoogleStyle bool               `json:"googleStyle,omitempty"`
+	GoogleStyle bool               `json:"googleStyle"`
+	GeneralLint bool               `json:"generalLint"`
 	Module      string             `json:"module"`
 	Layers      map[string]Layer   `json:"layers"`
 	BuildTags   []string           `json:"buildTags,omitempty"`
@@ -34,19 +35,25 @@ type Layer struct {
 	ConstructIn        []string `json:"constructIn,omitempty"`
 }
 
+// Apply the same defaults to init and to files that omit these settings.
+// Leave layers empty here so parsing never merges in extra directories.
+func defaultChecks() Config {
+	return Config{GoogleStyle: true, GeneralLint: true}
+}
+
 // Default groups packages by dependency direction. Also recognize the
 // original handler and infra roots so existing trees need no file moves.
 func Default(module string) Config {
-	return Config{
-		Module: module,
-		Layers: map[string]Layer{
-			"domain":   {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
-			"usecase":  {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
-			"inbound":  {Dirs: []string{"internal/adapter/inbound", "internal/handler"}, Allow: []string{"usecase"}},
-			"outbound": {Dirs: []string{"internal/adapter/outbound", "internal/infra"}, Allow: []string{"usecase", "domain"}},
-			"cmd":      {Dirs: []string{"cmd"}, Allow: []string{"inbound", "outbound", "usecase", "domain"}},
-		},
+	c := defaultChecks()
+	c.Module = module
+	c.Layers = map[string]Layer{
+		"domain":   {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
+		"usecase":  {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
+		"inbound":  {Dirs: []string{"internal/adapter/inbound", "internal/handler"}, Allow: []string{"usecase"}},
+		"outbound": {Dirs: []string{"internal/adapter/outbound", "internal/infra"}, Allow: []string{"usecase", "domain"}},
+		"cmd":      {Dirs: []string{"cmd"}, Allow: []string{"inbound", "outbound", "usecase", "domain"}},
 	}
+	return c
 }
 
 var importPattern = regexp.MustCompile(`^[a-zA-Z0-9_.~+/-]+$`)
@@ -54,8 +61,15 @@ var namePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_.]+$`)
 
 func Parse(data []byte, module string) (Config, error) {
-	var c Config
-	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true)); err != nil {
+	c := defaultChecks()
+	// JSON null would otherwise silently turn a check off.
+	booleans := json.UnmarshalFunc(func(raw []byte, dest *bool) error {
+		if string(raw) == "null" {
+			return fmt.Errorf("expected true or false")
+		}
+		return json.Unmarshal(raw, dest)
+	})
+	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true), json.WithUnmarshalers(booleans)); err != nil {
 		return Config{}, err
 	}
 	if c.Module != module {

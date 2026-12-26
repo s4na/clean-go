@@ -17,7 +17,7 @@ Each arrow means the package on the left uses the one on the right through a Go 
 You need Go 1.27.4 and golangci-lint v2.16.0. [Set up your tools](docs/getting-started.md) if needed. Run these commands next to `go.mod`. Skip `init` if you already have `.clean-go.json`.
 
 ```sh
-go install github.com/s4na/clean-go@01e146ff01a3
+go install github.com/s4na/clean-go@61743dcff701
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go init
@@ -31,3 +31,5 @@ clean-go check
 - [Try the inventory example](docs/shop.md) without a database.
 - [Read a check result](docs/troubleshooting.md) and find the code to change.
 - [Browse all guides](docs/README.md) for project layout, rules, and CI.
+
+[MIT License](LICENSE) · [Google Go Style attribution](docs/google-go.md#sources-and-licenses)

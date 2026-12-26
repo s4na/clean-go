@@ -9,7 +9,7 @@ Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加し
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@01e146ff01a3
+go install github.com/s4na/clean-go@61743dcff701
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go --help
@@ -45,6 +45,8 @@ clean-go check
 1. `go.mod` があるディレクトリで `clean-go init` を実行します。既に `.clean-go.json` があれば上書きせずに終了します。
 2. 生成したファイルの `layers` を実際のディレクトリ構成に合わせます。既存の lint 設定はそのまま使えます。
 3. `clean-go check` の指摘を解消し、`.clean-go.json` をリポジトリにコミットします。CIでは `check` だけを実行します。
+
+**既存の設定でアップグレードする場合**は、[lint の設定](configuration.ja.md#lint-の設定)を確認してください。どちらの項目も省略時は `true` になります。これまで `googleStyle` を省略していて従来の動作を保つ場合は、最上位に `"googleStyle": false` を指定します。CI で通常の lint を別に実行している場合は、`"generalLint": false` にすることもできます。
 
 例えば `example.com/store` で、業務ロジックが `core`、DB アクセスが `storage` にある場合は、次の設定を使えます。
 

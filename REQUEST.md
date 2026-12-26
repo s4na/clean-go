@@ -10,7 +10,8 @@ As a Go developer using Clean Architecture, I want to catch design violations be
     - Adopt the tool in existing projects without renaming or moving directories.
   - Generate the necessary golangci-lint configuration from the design rules.
     - Keep a single definition of each rule so changes only need to be made in one place.
-    - Preserve existing lint settings and run ordinary lint checks and design checks with a single command.
+    - Preserve project lint settings. Run architecture checks, general lint and Google Go Style checks together by default.
+    - Let teams disable general lint and style checks independently, including when creating a baseline. Keep all architecture rules active.
 - **Catch violations that direct imports alone cannot reveal**
   - If domain must not depend on a database, detect dependencies through shared packages too.
     - Show the violated rule and a shortest path such as `domain → shared → database/sql`.

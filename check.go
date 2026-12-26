@@ -90,7 +90,7 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 		code = max(code, status)
 		return err
 	}
-	if project == "" || generated.HasRules {
+	if generated.Enabled {
 		if err := run("lint.json", generated.Data, nil); err != nil {
 			return 0, err
 		}

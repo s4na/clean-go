@@ -57,8 +57,8 @@ expect 0 clean-go check
 expect 1 env GOFLAGS="${GOFLAGS:-} -tags=production" clean-go check
 grep 'internal/domain/stock/tagged.go:5:.*depguard' "$tmp/output"
 
-# Existing checks must still run, even if they request automatic fixes
-# and file output. Only gofmt should report this otherwise valid code.
+# The project's gofmt and the default style check's goimports should both
+# report the same file without applying fixes or writing reports.
 cat > .golangci.yml <<'YAML'
 version: "2"
 linters:
@@ -86,10 +86,16 @@ printf 'package stock\nvar  X=42\n' > internal/domain/stock/probe.go
 cp internal/domain/stock/probe.go "$tmp/source"
 expect 1 clean-go check
 grep '(gofmt)' "$tmp/output"
+grep '(goimports)' "$tmp/output"
 cmp "$tmp/source" internal/domain/stock/probe.go
 cmp .golangci.yml "$tmp/lint"
 cmp go.mod "$tmp/mod"
 test ! -e go.sum
+
+# With both extras disabled, the same file passes but depguard still runs.
+sed -e 's/"googleStyle": true/"googleStyle": false/' \
+    -e 's/"generalLint": true/"generalLint": false/' "$tmp/original" > .clean-go.json
+expect 0 clean-go check
 rm internal/domain/stock/probe.go
 
 # Check all five diagnostics in one run of the same module.
