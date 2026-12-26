@@ -55,7 +55,7 @@ A reason needs at least one Unicode letter. Arguments and numbers alone do not c
 
 ## Scope and results
 
-The scan includes generated Go files and ignores platform and build tags. It skips symbolic links, nested modules, hidden directories, `vendor`, `dist` and `node_modules`. Only the directive check includes `_test.go`. Dependency paths and type checks still use the current build.
+The scan includes generated Go files and ignores platform and build tags. It skips filenames starting with `.` or `_`, symbolic links, nested modules, hidden directories, `vendor`, `dist` and `node_modules`. Only the directive check includes `_test.go`. Dependency paths and type checks still use the current build.
 
 Without a [baseline](baseline.md), `clean-go check` returns exit code 1 for any finding, including unused permissions and exceptions. With a baseline, only new findings trigger this code. Invalid settings or a failure to parse a file return exit code 2.
 

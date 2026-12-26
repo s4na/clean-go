@@ -3,8 +3,10 @@ package source
 
 import (
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"io/fs"
 	"maps"
@@ -68,7 +70,7 @@ func Check(c policy.Config, inspectReasons ReasonCheck) ([]diagnostic.Finding, e
 		set := token.NewFileSet()
 		file, err := parser.ParseFile(set, name, data, mode)
 		if err != nil {
-			return err
+			return parseFailure(name, set, err)
 		}
 		add := func(pos token.Pos, rule, detail string) {
 			findings = append(findings, diagnostic.Finding{At: set.PositionFor(pos, false), Rule: rule, Detail: detail})
@@ -109,6 +111,19 @@ func Check(c policy.Config, inspectReasons ReasonCheck) ([]diagnostic.Finding, e
 		}
 	}
 	return findings, nil
+}
+
+// Parser errors can quote source text and follow //line directives. Each
+// file has its own set, so map the error offset back to the physical file.
+func parseFailure(name string, set *token.FileSet, err error) error {
+	at := token.Position{Filename: name}
+	if list, ok := errors.AsType[scanner.ErrorList](err); ok && len(list) > 0 {
+		set.Iterate(func(file *token.File) bool {
+			at = file.PositionFor(file.Pos(list[0].Pos.Offset), false)
+			return false
+		})
+	}
+	return fmt.Errorf("%s: cannot parse Go source", at)
 }
 
 type edge struct{ from, to string }
@@ -178,7 +193,9 @@ func walkGoFiles(root *os.Root, visit func(string) error) error {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(name, ".go") || !entry.Type().IsRegular() {
+		base := entry.Name()
+		if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") ||
+			!strings.HasSuffix(base, ".go") || !entry.Type().IsRegular() {
 			return nil
 		}
 		return visit(name)

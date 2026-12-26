@@ -27,6 +27,8 @@ func TestSourcePermissions(t *testing.T) {
 	files(t, map[string]string{
 		"internal/orders/windows_windows.go": "//go:build windows\n\npackage orders\nimport _ \"shop/internal/ports\"",
 		"internal/orders/orders_test.go":     "package orders\nimport _ \"shop/internal/store\"\nconst q = \"SELECT 1\"",
+		"internal/orders/_template.go":       "package orders\nimport _ \"shop/internal/store\"\nconst q = \"SELECT 1\"",
+		"internal/orders/.scratch.go":        "invalid",
 		"internal/orderstore/file.go":        "package orderstore",
 		"internal/app/run.go":                "package app\nimport _ \"shop/internal/store\"",
 		"internal/store/db.go":               "package store\nconst q = \"SELECT 1\"",
@@ -92,5 +94,20 @@ func TestSourceParseFailure(t *testing.T) {
 	c := policy.Config{Source: &policy.Source{PackageRoot: ".", Packages: map[string][]string{".": {}}}}
 	if _, err := Check(c, nil); err == nil || !strings.Contains(err.Error(), "bad.go") {
 		t.Fatalf("parse failure: %v", err)
+	}
+}
+
+func TestSourceParseFailureHidesLiterals(t *testing.T) {
+	files(t, map[string]string{"inner/hidden.go": `//go:build ignore
+
+package inner
+//line pretend.go:99
+const q = "SELECT 1" "SELECT private_column FROM payroll"
+`})
+	c := policy.Config{Source: &policy.Source{SQLLayers: []string{"db"}},
+		Layers: map[string]policy.Layer{"db": {Dirs: []string{"store"}}}}
+	_, err := Check(c, nil)
+	if err == nil || err.Error() != "inner/hidden.go:5:22: cannot parse Go source" {
+		t.Fatalf("expected a physical location without source text, got %v", err)
 	}
 }
