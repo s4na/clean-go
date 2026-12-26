@@ -16,14 +16,32 @@ import (
 	"github.com/s4na/clean-go/internal/policy"
 )
 
+type listedPackage struct {
+	ImportPath, Dir, Export                     string
+	Imports, GoFiles, CgoFiles, CompiledGoFiles []string
+	Module                                      struct {
+		Path string
+		Main bool
+	}
+}
+
 type Graph struct {
-	Imports map[string][]string // Sorted direct imports, including external dependencies.
-	Layers  map[string]string   // Only packages in the target module.
+	Findings []Finding
+	Imports  map[string][]string // Sorted direct imports, including external dependencies.
+	Layers   map[string]string   // Only packages in the target module.
 }
 
 // Load uses the same build tags and environment as the lint run.
 func Load(c policy.Config, env []string) (*Graph, error) {
-	args := []string{"list", "-deps", "-json=ImportPath,Imports,Module,GoFiles,CgoFiles"}
+	args := []string{"list", "-deps"}
+	fields := "ImportPath,Imports,Module,GoFiles,CgoFiles"
+	var files map[string]listedPackage
+	if c.NeedsTypes() {
+		fields += ",Dir,Export,CompiledGoFiles"
+		args = append(args, "-compiled", "-export")
+		files = make(map[string]listedPackage)
+	}
+	args = append(args, "-json="+fields)
 	if len(c.BuildTags) != 0 {
 		args = append(args, "-tags="+strings.Join(c.BuildTags, ","))
 	}
@@ -41,14 +59,7 @@ func Load(c policy.Config, env []string) (*Graph, error) {
 	g := &Graph{Imports: make(map[string][]string), Layers: make(map[string]string)}
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for {
-		var p struct {
-			ImportPath                 string
-			Imports, GoFiles, CgoFiles []string
-			Module                     struct {
-				Path string
-				Main bool
-			}
-		}
+		var p listedPackage
 		if err := dec.Decode(&p); err == io.EOF {
 			break
 		} else if err != nil {
@@ -57,6 +68,9 @@ func Load(c policy.Config, env []string) (*Graph, error) {
 		// ./... may list packages consisting entirely of test files.
 		if len(p.GoFiles)+len(p.CgoFiles) == 0 {
 			continue
+		}
+		if files != nil {
+			files[p.ImportPath] = p
 		}
 		slices.Sort(p.Imports)
 		g.Imports[p.ImportPath] = p.Imports
@@ -81,6 +95,11 @@ func Load(c policy.Config, env []string) (*Graph, error) {
 
 	if err := g.assignLayers(c); err != nil {
 		return nil, err
+	}
+	if files != nil {
+		if err := g.inspect(c, files, env); err != nil {
+			return nil, err
+		}
 	}
 	return g, nil
 }

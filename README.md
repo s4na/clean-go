@@ -62,6 +62,10 @@ clean-go check
 }
 ```
 
+### 新しい違反だけを検出する
+
+既存の違反が多い場合は、`clean-go baseline` の出力を保存し、CI で `clean-go check --baseline .clean-go-baseline.json` を実行できます。[ベースラインの作成と更新](docs/baseline.md)に、新しい違反を誤って登録しないための手順をまとめています。
+
 ### 既存設定を残したまま試す
 
 このリポジトリのルートで実行します。[在庫確認のサンプル](testdata/shop) をコピーして、自動修正を有効にした lint 設定を置きます。
@@ -94,10 +98,15 @@ cmp "$tmp/mod.before" go.mod
 | `allow` | 直接 import できる別の層の名前。同じ層の中では常に許可 |
 | `denyLayers` | 他の層や外部モジュールを経由しても到達してはいけない層 |
 | `denyPackages` | 依存を禁止する import パス。サブパッケージも対象 |
-| `forbid` | 層ごとに禁止する識別子。現在は `["time.Now"]` に対応 |
+| `forbid` | 層ごとに禁止する標準ライブラリの関数。例は `["time.Now", "os.Getenv"]` |
+| `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
+
+### 機能間の依存を制限する
+
+同じ層にある注文と請求のコードを分離したいときは、`features` で機能ごとのディレクトリと公開するパッケージを指定します。機能の外からは、層のルールで許可されていても非公開パッケージを直接 import できません。[機能ごとの設定例](docs/features.md) を参照してください。
 
 ### 設計の矛盾を見つける
 
@@ -106,7 +115,7 @@ cmp "$tmp/mod.before" go.mod
 ## lint の設定
 
 初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
-現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
+現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。乱数、環境変数、ファイル操作やグローバル変数の扱いも[層ごとに設定できます](docs/purity.md)。
 
 `clean-go config` は設計の検査に使う golangci-lint 設定をJSONで表示します。例えば、次の手順で設定の内容と形式を確認できます。
 
@@ -117,6 +126,10 @@ golangci-lint config verify -c "$tmp/lint.json"
 ```
 
 `clean-go check` は同じ設定を一時ファイルに書き、検査が終わると削除します。モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかがあれば、その設定でも別に検査します。設計の検査と通常の検査のどちらで違反が見つかっても失敗します。自動修正とレポートのファイル出力は無効にします。既存設定がなければ標準のリンターも実行します。
+
+## 型と実装の境界を検査する
+
+`denyTypes` で DB などの型が引数や戻り値に現れる箇所を、`localInterfaces` で別パッケージに定義した interface の受け取りを検査します。`constructIn` では実装を組み立てる層を指定できます。[設定例と検査範囲](docs/contracts.md)を参照してください。
 
 ## 違反経路を読む
 
@@ -145,6 +158,10 @@ golangci-lint config verify -c "$tmp/lint.json"
 | `forbidigo` | 現在時刻を呼び出し側から渡します。 |
 | `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
 | `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
+
+## Google の Go スタイルガイドを使う
+
+`.clean-go.json` の最上位に `"googleStyle": true` を加えると、`clean-go check` がテストコードも含めて、エラー処理、コンテキスト、命名、並行処理などを検査します。`clean-go config --style` で設定を確認できます。[検出例とレビューの観点](docs/google-go.md)に、設計意図を読んで判断する項目もまとめています。
 
 ## GitHub Actions で使う
 
@@ -192,3 +209,5 @@ jobs:
 - `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
 - `golangci-lint run ./...` で本体を検査します。
 - `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
+
+依存経路の判定を変更したときは、[Lean の証明と Go の照合手順](proofs/README.md)に従って `go run ./proofs` を実行できます。Lean はこの照合でのみ使います。
