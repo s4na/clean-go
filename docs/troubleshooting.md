@@ -26,6 +26,7 @@ In the [inventory example](../testdata/shop), availability defines the inventory
 
 | Diagnostic | What to check |
 | --- | --- |
+| `clean-go` is missing or shows an older version | Run `command -v clean-go` to see which binary your shell finds. Follow the [installation steps](getting-started.md#installation) to put the Go bin directory first on `PATH`, then check `clean-go --version`. |
 | `no matching layer` | Use `exactDirs` for the reported package alone or `dirs` for the whole subtree. |
 | `multiple matching layers` | If a parent package belongs to a different layer than its children, [move the parent to `exactDirs`](configuration.md#assign-a-parent-package-and-its-children-to-different-layers). |
 | `cycle in allowed layers` | Review `allow` along the reported path. Consider defining an interface in the calling package. |
