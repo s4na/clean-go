@@ -4,7 +4,7 @@
 
 Use CI to check which layers can depend on one another in a Go project that follows Clean Architecture. Configure the project once, then run `clean-go check` locally and in CI.
 
-This checklist tracks progress toward the first release. Commands and settings in unchecked items are proposals. See [AGENTS.md](AGENTS.md) for contribution guidelines.
+This checklist records what shipped in the first release. See [AGENTS.md](AGENTS.md) for contribution guidelines.
 
 ## 1. Detect direct dependency violations with a minimal configuration
 
@@ -71,4 +71,4 @@ The defaults allow imports within each layer. The table shows which other layers
 - [x] Follow the README and the [getting started guide](docs/getting-started.md) to run `init` and `check` in both new and existing projects, introduce a violation, detect it, fix it, and confirm the checks pass. Verify that existing configuration files remain unchanged.
 - [x] Explain the limits of verification. Dependency graphs alone cannot establish whether a layer has the right responsibilities or every execution path enforces authorization.
 - [x] Verify that users need only the Go standard library and golangci-lint. Check for unnecessary build dependencies with `go list -m all`.
-- [ ] Document supported versions and known limitations in the release notes. Publish the first release, install it by tag with `go install`, and run the example checks.
+- [x] Published [v0.1.0](https://github.com/s4na/clean-go/releases/tag/v0.1.0) with supported versions and known limitations. Installed it with `go install github.com/s4na/clean-go@v0.1.0` and confirmed `clean-go --version`. The [inventory example](testdata/shop) passed, failed after adding a forbidden import and passed again after removing it.
