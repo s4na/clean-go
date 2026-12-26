@@ -65,19 +65,38 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 }
 
 func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string) (int, error) {
-	if project != "" && !generated.HasRules {
-		return lint(project, env, tmp, c.BuildTags)
+	var code int
+	run := func(file string, data []byte, tags []string) error {
+		if data != nil {
+			file = filepath.Join(tmp, file)
+			if err := os.WriteFile(file, data, 0600); err != nil {
+				return err
+			}
+		}
+		status, err := lint(file, env, tmp, tags)
+		code = max(code, status)
+		return err
 	}
-	file := filepath.Join(tmp, "lint.json")
-	if err := os.WriteFile(file, generated.Data, 0600); err != nil {
-		return 0, err
+	if project == "" || generated.HasRules {
+		if err := run("lint.json", generated.Data, nil); err != nil {
+			return 0, err
+		}
 	}
-	code, err := lint(file, env, tmp, nil)
-	if err != nil || project == "" {
-		return code, err
+	if project != "" {
+		if err := run(project, nil, c.BuildTags); err != nil {
+			return 0, err
+		}
 	}
-	other, err := lint(project, env, tmp, c.BuildTags)
-	return max(code, other), err
+	if c.GoogleStyle {
+		data, err := lintconfig.Style(c.BuildTags)
+		if err != nil {
+			return 0, err
+		}
+		if err := run("style.json", data, nil); err != nil {
+			return 0, err
+		}
+	}
+	return code, nil
 }
 
 func requireLint() error {

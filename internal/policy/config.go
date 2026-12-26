@@ -14,10 +14,11 @@ import (
 const Filename = ".clean-go.json"
 
 type Config struct {
-	Module    string             `json:"module"`
-	Layers    map[string]Layer   `json:"layers"`
-	BuildTags []string           `json:"buildTags,omitempty"`
-	Features  map[string]Feature `json:"features,omitempty"`
+	GoogleStyle bool               `json:"googleStyle,omitempty"`
+	Module      string             `json:"module"`
+	Layers      map[string]Layer   `json:"layers"`
+	BuildTags   []string           `json:"buildTags,omitempty"`
+	Features    map[string]Feature `json:"features,omitempty"`
 }
 
 type Layer struct {
