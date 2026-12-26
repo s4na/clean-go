@@ -12,6 +12,11 @@ func TestRejectInvalidSettings(t *testing.T) {
 		{`"one":{"dirs":["."],"Allow":["one"]}`, "Allow"},
 		{`"one":{"dirs":["."],"dirs":["x"]}`, "dirs"},
 		{`"one":{"dirs":["."],"forbid":["unknown"]}`, "unknown"},
+		{`"one":{"dirs":["."],"denyTypes":["bad path"]}`, "denyTypes"},
+		{`"one":{"dirs":["."],"constructIn":[]}`, "constructIn"},
+		{`"one":{"dirs":["."],"constructIn":["unknown"]}`, "unknown"},
+		{`"one":{"dirs":["."],"interfaceProviders":["shop/shared"]}`, "localInterfaces"},
+		{`"one":{"dirs":["."],"localInterfaces":true,"interfaceProviders":["shopx/shared"]}`, "interfaceProviders"},
 		{`"one":{"dirs":["../another"]}`, "../another"},
 		{`"one":{"dirs":["."],"allow":["two"]},"two":{"dirs":["b"],"allow":["one"]}`, "one → two → one"},
 	} {

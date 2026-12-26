@@ -1,0 +1,108 @@
+package packages
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/s4na/clean-go/internal/policy"
+)
+
+func TestContracts(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"model/alias.go": `package model
+import "database/sql"
+type Text = sql.NullString
+type Port interface{Save() error}
+type Box[T any] struct{ Value T; Next *Box[T] }
+type Record struct{ Text Text }
+`,
+		"app/api.go": `package app
+import (
+	m "example.org/shop/model"
+	"io"
+)
+type Reader interface { Read() (map[string][]*m.Text,error) }
+type PortAlias = m.Port
+type Input struct{ P []PortAlias }
+func Wrap(m.Box[m.Text]) {}
+func Expose() m.Record {panic("unimplemented")}
+func Accept(io.Reader) {}
+func private() { _=m.Text{} }
+func many(...m.Text) {}
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"model"}, DenyTypes: []string{"database/sql"}, LocalInterfaces: true},
+		"model": {Dirs: []string{"model"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"6:database/sql.NullString", "8:example.org/shop/model.Port", "9:database/sql.NullString", "10:database/sql.NullString", "13:database/sql.NullString"}
+	if len(g.Findings) != len(want) {
+		t.Fatalf("got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		line, typ, _ := strings.Cut(want[i], ":")
+		if !strings.HasPrefix(f.String(), "app/api.go:"+line+":") || !strings.Contains(f.Detail, typ) {
+			t.Errorf("want %s got %v", want[i], f)
+		}
+	}
+	app := c.Layers["app"]
+	app.InterfaceProviders = []string{module + "/model"}
+	app.DenyTypes = nil
+	c.Layers["app"] = app
+	g, err = Load(c, env)
+	if err != nil || len(g.Findings) != 0 {
+		t.Fatalf("explicit contract exception: %v, %v", g, err)
+	}
+}
+
+func TestConstruction(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"infra/db.go": `package infra
+type DB struct{}
+func NewDB() (*DB,error){return &DB{},nil}
+func Open[T any]() DB{return DB{}}
+func News() DB{return DB{}}
+func (DB) NewSession() DB{return DB{}}
+`,
+		"app/use.go": `package app
+import data "example.org/shop/infra"
+type Alias = data.DB
+var value = Alias{}
+var ptr = new(data.DB)
+var client,_=data.NewDB()
+var other=data.Open[string]()
+func use(existing data.DB){ _=existing.NewSession(); _=data.News() }
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"infra"}},
+		"infra": {Dirs: []string{"infra"}, ConstructIn: []string{"cmd"}},
+		"cmd":   {Dirs: []string{"cmd"}, Allow: []string{"infra"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 4 {
+		t.Fatalf("got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		if f.Rule != "layers.infra.constructIn" || f.At.Line != i+4 {
+			t.Errorf("unexpected %v", f)
+		}
+	}
+	if err := os.Rename("app", "cmd"); err != nil {
+		t.Fatal(err)
+	}
+	g, err = Load(c, env)
+	if err != nil || len(g.Findings) != 0 {
+		t.Fatalf("allowed assembly: %v, %v", g, err)
+	}
+}

@@ -53,6 +53,10 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 	if err != nil {
 		return 0, err
 	}
+	for _, f := range graph.Findings {
+		fmt.Fprintln(os.Stderr, f)
+		code = 1
+	}
 	for _, v := range graph.Violations(c) {
 		fmt.Fprintln(os.Stderr, v)
 		code = 1
