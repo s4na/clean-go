@@ -8,7 +8,7 @@ On pull requests, [GitHub Actions](../.github/workflows/check.yml) runs four job
 
 - `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`. It also runs `sh scripts/smoke.sh diagnostics` to check indirect dependencies and error handling.
 - `lint` runs `golangci-lint run ./...` on the CLI.
-- `example` runs `(cd testdata/shop && go test ./...)` on the example module.
+- `example` runs `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)`. This skips optimization and inlining for the Go standard library to speed up a cold build. The example and its tests use the default compiler settings.
 - `sample` runs `sh scripts/smoke.sh shop` to copy the inventory example into a temporary directory and exercise the CLI.
 
 Run `sh scripts/smoke.sh` to exercise all CLI scenarios together.

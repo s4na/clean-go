@@ -65,11 +65,12 @@ jobs:
       - name: Test the example module
         if: matrix.task == 'example'
         working-directory: testdata/shop
-        run: go test ./...
+        # Compiling net/http and its dependencies dominates a cold run.
+        # Keep normal compiler flags for the example and its tests.
+        run: go test -gcflags='std=-N -l' ./...
       - name: Exercise the CLI on the example module
         if: matrix.task == 'sample'
-        # Skip optimization only for this CLI run. The go and example jobs
-        # build the tool and test the example with default compiler flags.
+        # The go job already builds the CLI with default compiler flags.
         env:
           CGO_ENABLED: '0'
           GOFLAGS: '"-gcflags=all=-N -l"'
