@@ -54,6 +54,12 @@ jobs:
             exit 1
           fi
           go test ./...
+          go test -tags clean_go_core .
+          deps=$(go list -deps -tags clean_go_core .)
+          if grep -q '^github.com/s4na/clean-go/internal/optional/' <<< "$deps"; then
+            echo "The core CLI imports an optional package" >&2
+            exit 1
+          fi
           go vet ./...
           go build ./...
       - name: Lint

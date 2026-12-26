@@ -67,22 +67,22 @@ func run(args []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", policy.Filename, err)
 	}
+	if err := validateExtras(c); err != nil {
+		return 0, err
+	}
 	if style {
-		data, err := lintconfig.Style(c.BuildTags)
+		data, err := styleConfig(c.BuildTags)
 		if err != nil {
 			return 0, err
 		}
 		_, err = os.Stdout.Write(append(data, '\n'))
 		return 0, err
 	}
-	var project string
-	if c.GeneralLint {
-		project, err = projectLint()
-		if err != nil {
-			return 0, err
-		}
+	project, standard, err := selectProject(c.GeneralLint)
+	if err != nil {
+		return 0, err
 	}
-	generated, err := lintconfig.Generate(c, project != "")
+	generated, err := lintconfig.Generate(c, standard)
 	if err != nil {
 		return 0, err
 	}
@@ -116,7 +116,7 @@ func modulePath() (string, error) {
 }
 
 func initialize(module string) error {
-	data, err := json.MarshalIndent(policy.Default(module), "", "  ")
+	data, err := json.MarshalIndent(defaultConfig(module), "", "  ")
 	if err != nil {
 		return err
 	}

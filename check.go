@@ -17,23 +17,6 @@ import (
 
 const lintVersion = "2.16.0"
 
-func projectLint() (string, error) {
-	var project string
-	for _, ext := range []string{"yml", "yaml", "toml", "json"} {
-		file := ".golangci." + ext
-		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
-			continue
-		} else if err != nil {
-			return "", err
-		}
-		if project != "" {
-			return "", fmt.Errorf("multiple lint configurations: choose one of %s and %s", project, file)
-		}
-		project = file
-	}
-	return project, nil
-}
-
 func check(c policy.Config, generated lintconfig.Output, project string, snapshot *report) (int, error) {
 	if err := requireLint(); err != nil {
 		return 0, err
@@ -101,7 +84,7 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 		}
 	}
 	if c.GoogleStyle {
-		data, err := lintconfig.Style(c.BuildTags)
+		data, err := styleConfig(c.BuildTags)
 		if err != nil {
 			return 0, err
 		}

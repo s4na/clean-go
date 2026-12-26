@@ -12,7 +12,7 @@ import (
 )
 
 func TestGeneratedConfig(t *testing.T) {
-	generated, err := Generate(policy.Default("example.org/shop"), false)
+	generated, err := Generate(policy.Default("example.org/shop"), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,26 +27,23 @@ func TestGeneratedConfig(t *testing.T) {
 
 // Without an architecture rule or standard linters, running the generated
 // config would make golangci-lint fail with "no linters enabled".
-func TestGeneralLint(t *testing.T) {
+func TestStandardLinters(t *testing.T) {
 	for _, tc := range []struct {
-		name                           string
-		general, project, architecture bool
-		wantDefault                    string
-		wantRun                        bool
+		name                   string
+		standard, architecture bool
+		wantDefault            string
+		wantRun                bool
 	}{
-		{"fallback", true, false, false, "standard", true},
-		{"project only", true, true, false, "none", false},
-		{"disabled", false, false, false, "none", false},
-		{"architecture only", false, false, true, "none", true},
-		{"architecture and fallback", true, false, true, "standard", true},
-		{"architecture and project", true, true, true, "none", true},
+		{"standard only", true, false, "standard", true},
+		{"disabled", false, false, "none", false},
+		{"architecture only", false, true, "none", true},
+		{"architecture and standard", true, true, "standard", true},
 	} {
 		c := policy.Default("example.org/shop")
-		c.GeneralLint = tc.general
 		if !tc.architecture {
 			c.Layers = map[string]policy.Layer{"app": {Dirs: []string{"."}}}
 		}
-		out, err := Generate(c, tc.project)
+		out, err := Generate(c, tc.standard)
 		if err != nil {
 			t.Fatal(err)
 		}

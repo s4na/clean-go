@@ -33,9 +33,9 @@ var cases = []mutation{
 		assertion: "init must enable both optional checks",
 	},
 	{
-		id: "ignore-general-opt-out", file: "internal/lintconfig/config.go", test: "TestGeneralLint",
-		before: `c.GeneralLint && !hasProjectLint`, after: `!hasProjectLint`,
-		assertion: "disabled: default=standard",
+		id: "ignore-general-opt-out", file: "internal/optional/projectlint/project.go", test: "TestGeneralLint",
+		before: `if !enabled {`, after: `if false {`,
+		assertion: "disabled: standard=true",
 	},
 	{
 		id: "layer-prefix", file: "internal/policy/config.go", test: "TestLayerDirectories",
@@ -108,7 +108,7 @@ var cases = []mutation{
 		assertion: "expected five violations: exit status 1",
 	},
 	{
-		id: "skip-style-tests", file: "internal/lintconfig/style.go", test: "TestStyle",
+		id: "skip-style-tests", file: "internal/optional/googlestyle/style.go", test: "TestStyle",
 		before: `"tests":                 true`, after: `"tests":                 false`,
 		assertion: `missing "testinggoroutine:"`,
 	},

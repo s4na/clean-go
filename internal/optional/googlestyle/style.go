@@ -1,10 +1,10 @@
-package lintconfig
+// Package googlestyle configures the optional Google Go Style checks.
+package googlestyle
 
 import "encoding/json"
 
-// Style builds the optional checks for production and test code separately
-// from the architectural checks, which also inspect generated production code.
-func Style(tags []string) ([]byte, error) {
+// Generate builds a golangci-lint configuration for production code and tests.
+func Generate(tags []string) ([]byte, error) {
 	run := map[string]any{
 		"relative-path-mode":    "gomod",
 		"tests":                 true,

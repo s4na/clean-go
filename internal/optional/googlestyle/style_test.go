@@ -1,4 +1,4 @@
-package lintconfig
+package googlestyle
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestStyle(t *testing.T) {
-	data, err := Style([]string{"integration"})
+	data, err := Generate([]string{"integration"})
 	if err != nil {
 		t.Fatal(err)
 	}
