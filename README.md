@@ -1,56 +1,112 @@
 # clean-go
 
-Go モジュール内の層ごとに、直接 import できるパッケージを検査します。Go 1.27.4 と golangci-lint v2.16.0 を使います。
+Go のパッケージ間の依存が、チームで決めた層のルールに従っているかを検査するCLIです。例えば、domain が共通パッケージを通じて SQL に依存すると、`clean-go check` が次の経路と修正例を表示します。
 
-## 試す
-
-このリポジトリのルートで実行します。サンプルは一時ディレクトリにコピーします。
-
-```sh
-tmp=$(mktemp -d)
-go build -o "$tmp/clean-go" .
-cp -R testdata/shop "$tmp/shop"
-cd "$tmp/shop"
-"$tmp/clean-go" init
-"$tmp/clean-go" check
-printf 'package domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/probe.go
-"$tmp/clean-go" check
-rm internal/domain/probe.go
-"$tmp/clean-go" check
+```text
+layers.domain.denyPackages[database/sql]: example.com/indirect/domain → example.com/indirect/shared → database/sql
 ```
 
-2回目の検査で `internal/domain/probe.go` の3行目が報告されます。追加したファイルを削除すると、再び検査が通ります。
+## インストール
 
-## プロジェクトに合わせる
+Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加してください。他のバージョンの golangci-lint では検査を開始しません。clean-go は検査中にツールをインストールしません。
 
-対象の `go.mod` があるディレクトリで `clean-go init` を実行します。既存の `.clean-go.json` は上書きしません。
-`layers` の各層に、モジュールからの相対パスを `dirs`、直接 import できる別の層の名前を `allow` に指定します。各ディレクトリは子孫を含み、`.` だけは直下のファイルに限ります。同じ層の中では自由に import できます。
+```sh
+go version
+golangci-lint version --short
+go install github.com/s4na/clean-go@726c54f98f02
+bin=$(go env GOBIN)
+export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
+clean-go --help
+```
 
-初期値は [実装計画の表](PLAN.md) を参照してください。`check` は各パッケージが一つの層にだけ属するかを確かめます。未分類や複数の層に一致するパッケージがあれば、そのパスを報告します。
+上のコマンドは検証したコミットを指定しています。このリポジトリの作業中のコードを使う場合は、リポジトリのルートで `go install .` を実行します。
 
-`denyLayers` には、他の層を経由しても到達してはいけない層を指定します。例えば次の設定では `domain → shared → infra` が許可と禁止の両方に当てはまります。該当する import がない段階でも、`clean-go config` と `clean-go check` が矛盾を報告します。
+## 新しいモジュールで試す
+
+一時ディレクトリに domain と infra のあるモジュールを作ります。
+
+```sh
+cd "$(mktemp -d)"
+go mod init example.com/orders
+mkdir -p internal/domain internal/infra
+printf 'package domain\n' > internal/domain/order.go
+printf 'package infra\n' > internal/infra/store.go
+clean-go init
+clean-go check
+```
+
+次に、domain から infra への import を一つ追加します。2回目の検査は終了コード `1` になり、`probe.go` の3行目が報告されます。ファイルを削除すると再び成功します。
+
+```sh
+printf 'package domain\n\nimport _ "example.com/orders/internal/infra"\n' > internal/domain/probe.go
+clean-go check
+rm internal/domain/probe.go
+clean-go check
+```
+
+## 既存のプロジェクトに導入する
+
+1. `go.mod` があるディレクトリで `clean-go init` を実行します。既に `.clean-go.json` があれば上書きせずに終了します。
+2. 生成したファイルの `layers` を実際のディレクトリ構成に合わせます。既存の lint 設定はそのまま使えます。
+3. `clean-go check` の指摘を解消し、`.clean-go.json` をリポジトリにコミットします。CIでは `check` だけを実行します。
+
+例えば `example.com/store` で、業務ロジックが `core`、DB アクセスが `storage` にある場合は、次の設定を使えます。
 
 ```json
 {
-  "module": "example.com/shop",
+  "module": "example.com/store",
   "layers": {
-    "domain": {"dirs": ["domain"], "allow": ["shared"], "denyLayers": ["infra"]},
-    "shared": {"dirs": ["shared"], "allow": ["infra"]},
-    "infra": {"dirs": ["infra"], "allow": []}
+    "domain": {"dirs": ["core"], "allow": [], "denyLayers": ["infra"], "denyPackages": ["database/sql"]},
+    "infra": {"dirs": ["storage"], "allow": ["domain"]}
   }
 }
 ```
 
-例えば shared の `allow` を空にすると、矛盾がなくなります。異なる層をまたいで許可が循環する場合も、該当する経路が表示されます。
+### 既存設定を残したまま試す
 
-実行環境の `GOOS`、`GOARCH` と `GOFLAGS` のビルドタグを引き継ぎます。例えば `GOFLAGS=-tags=production clean-go check` で本番用のファイルを含めて検査できます。`.clean-go.json` の `buildTags` にタグを指定すると、そちらを優先します。
+このリポジトリのルートで実行します。[在庫確認のサンプル](testdata/shop) をコピーして、自動修正を有効にした lint 設定を置きます。
 
-対象は現在のモジュールの `./...` とそこから import されるパッケージです。`go.work` は使いません。他のモジュールは層に割り当てません。設計の検査にはビルド対象の生成コードを含め、`_test.go` は除きます。対象が空の場合や読み込みに失敗した場合はエラーになります。
+```sh
+tmp=$(mktemp -d)
+cp -R testdata/shop "$tmp/shop"
+cd "$tmp/shop"
+printf 'version: "2"\nissues:\n  fix: true\n' > .golangci.yml
+cp .golangci.yml "$tmp/lint.before"
+cp go.mod "$tmp/mod.before"
+clean-go init
+clean-go check
+printf 'package domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/probe.go
+clean-go check
+rm internal/domain/probe.go
+clean-go check
+cmp "$tmp/lint.before" .golangci.yml
+cmp "$tmp/mod.before" go.mod
+```
+
+2回目だけが違反になり、最後の `cmp` はどちらも何も表示せずに成功します。
+
+## 層と依存の設定
+
+| 項目 | 指定する内容 |
+| --- | --- |
+| `module` | 対象の `go.mod` にあるモジュールパス |
+| `layers.<名前>.dirs` | モジュールからの相対パスの配列。子孫を含み、`.` だけは直下のファイルに限定 |
+| `allow` | 直接 import できる別の層の名前。同じ層の中では常に許可 |
+| `denyLayers` | 他の層や外部モジュールを経由しても到達してはいけない層 |
+| `denyPackages` | 依存を禁止する import パス。サブパッケージも対象 |
+| `forbid` | 層ごとに禁止する識別子。現在は `["time.Now"]` に対応 |
+| `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
+
+[初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
+
+### 設計の矛盾を見つける
+
+`domain` の `denyLayers` に `infra` がある場合、`domain → shared` と `shared → infra` を同時に許可すると、実装前でも `config` と `check` が `domain → shared → infra` を報告します。どちらの許可が不要かを確認してください。別の層を経由して元の層に戻る循環もエラーになります。
 
 ## lint の設定
 
 初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
-時刻の取得を外から渡したい場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
+現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
 
 `clean-go config` は設計の検査に使う golangci-lint 設定をJSONで表示します。例えば、次の手順で設定の内容と形式を確認できます。
 
@@ -66,11 +122,7 @@ golangci-lint config verify -c "$tmp/lint.json"
 
 `check` は Go が読み込んだパッケージの import をたどり、外部モジュールを経由する依存も調べます。禁止した層やパッケージへの経路が複数ある場合、起点とルールごとに最短の経路を一つ表示します。同じ長さなら import パスの辞書順で選びます。
 
-[違反例](testdata/indirect) の domain では、プロフィールの表示名に shared の型を使っています。`clean-go check` を実行すると、次の経路が見つかります。
-
-```text
-layers.domain.denyPackages[database/sql]: example.com/indirect/domain → example.com/indirect/shared → database/sql
-```
+[違反例](testdata/indirect) の domain では、プロフィールの表示名に shared の型を使っています。`clean-go check` を実行すると、冒頭の経路が見つかります。
 
 この例では、ニックネームを domain の型で表し、SQL の NULL との変換を infra に移すと依存を解消できます。`GOFLAGS=-tags=external clean-go check` で検査すると、別モジュールの `example.com/optional` を経由する経路が表示されます。
 
@@ -82,9 +134,60 @@ layers.domain.denyPackages[database/sql]: example.com/indirect/domain → exampl
 | 1 | 設計または lint の違反 |
 | 2 | 設定の不備、層の割り当て漏れや重複、対象なし、読み込みやツール実行の失敗 |
 
+## エラーが出たら
+
+| 診断 | 確認する箇所 |
+| --- | --- |
+| `no matching layer` | 表示されたパッケージのディレクトリを、担当する層の `dirs` に追加します。 |
+| `multiple matching layers` | 例えば `internal` と `internal/domain` のように重なった指定を解消します。 |
+| `cycle in allowed layers` | 表示された経路の `allow` を見直します。必要なら呼び出し側に interface を定義します。 |
+| `depguard` | 報告された行の import を確認します。DB 固有の変換などを infra へ移します。 |
+| `forbidigo` | 現在時刻を呼び出し側から渡します。 |
+| `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
+| `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
+
+## GitHub Actions で使う
+
+対象モジュールがリポジトリ直下にある場合の例です。既に Go と golangci-lint を用意するジョブがあれば、最後の2ステップを追加できます。
+
+```yaml
+name: architecture
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+permissions:
+  contents: read
+concurrency:
+  group: architecture-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  architecture:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: go.mod
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: v2.16.0
+          install-only: true
+      - run: go install github.com/s4na/clean-go@726c54f98f02
+      - run: clean-go check
+```
+
+## 検査の範囲と限界
+
+- 設計の検査は一度に一つのモジュールを対象にします。`go.work` を使わず、`./...` とその依存を読み込みます。外部モジュールは層に割り当てず、禁止経路をたどるときに含めます。
+- ビルド対象の生成コードを含み、`_test.go` は除きます。通常の lint は既存設定のテストや生成コードの指定に従います。対象が空の場合と読み込みに失敗した場合は検査が失敗します。
+- `GOOS`、`GOARCH`、`CGO_ENABLED` と `GOFLAGS` のビルドタグを引き継ぎます。`buildTags` が空でないときはその指定を優先します。既存の lint 設定に独自のビルドタグがある場合、通常の lint にはそのタグも適用されます。手元とCIで同じ条件を使ってください。
+- ソース上の依存からは、各層が担う責務の妥当性や、すべての実行経路で認可処理を通ることまでは判断できません。コードレビューや動作テストで確認してください。
+
 ## 開発時の検証
 
-文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](.github/workflows/check.yml) が `ubuntu-slim` で次の3組を並列に実行します。手元でもリポジトリのルートで同じ検証ができます。
+文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](.github/workflows/check.yml) が `ubuntu-slim` で次の3組を並列に実行します。手元でもリポジトリのルートで同じ検査項目を確認できます。
 
 - `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
 - `golangci-lint run ./...` で本体を検査します。
