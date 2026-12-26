@@ -2,9 +2,9 @@
 
 [サンプル](../testdata/shop) では HTTP リクエストから在庫を確認します。DB を呼び出す流れと Go の import の向きが異なる点に注目してください。
 
-- [usecase](../testdata/shop/internal/usecase/catalog.go) は在庫数の取得に必要な `Inventory` を定義し、[domain](../testdata/shop/internal/domain/stock.go) に在庫の有無を判断させます。
-- [infra](../testdata/shop/internal/infra/inventory.go) が SQL で取得する処理を実装します。usecase は infra を import しません。
-- [cmd](../testdata/shop/cmd/shop.go) が実装を生成して usecase に渡し、[handler](../testdata/shop/internal/handler/stock.go) を HTTP の経路に登録します。
+- [availability](../testdata/shop/internal/usecase/availability/catalog.go) が在庫数の取得に必要な `Inventory` を定義し、[stock](../testdata/shop/internal/domain/stock/stock.go) に在庫の有無を判断させます。
+- [stockmem](../testdata/shop/internal/adapter/outbound/stockmem/inventory.go) と [stocksql](../testdata/shop/internal/adapter/outbound/stocksql/inventory.go) はそれぞれメモリと SQL から在庫数を取得する実装です。availability はどちらも import しません。
+- [cmd/shop](../testdata/shop/cmd/shop/main.go) が stockmem の実装を生成し、[stockhttp](../testdata/shop/internal/adapter/inbound/stockhttp/handler.go) のハンドラーを登録します。
 
 ## 準備
 
@@ -26,7 +26,7 @@ cd "$tmp/shop"
     "domain": {
       "dirs": ["internal/domain"],
       "allow": [],
-      "denyLayers": ["infra"],
+      "denyLayers": ["outbound"],
       "denyPackages": ["database/sql", "net/http"],
       "forbid": ["time.Now", "math/rand/v2.IntN", "os.Getenv", "os.ReadFile"],
       "forbidGlobals": true
@@ -34,29 +34,29 @@ cd "$tmp/shop"
     "usecase": {
       "dirs": ["internal/usecase"],
       "allow": ["domain"],
-      "denyLayers": ["infra"],
+      "denyLayers": ["outbound"],
       "denyPackages": ["database/sql", "net/http"],
       "denyTypes": ["database/sql", "net/http"],
       "localInterfaces": true
     },
-    "handler": {"dirs": ["internal/handler"], "allow": ["usecase"]},
-    "infra": {
-      "dirs": ["internal/infra"],
+    "inbound": {"dirs": ["internal/adapter/inbound"], "allow": ["usecase"]},
+    "outbound": {
+      "dirs": ["internal/adapter/outbound"],
       "allow": ["usecase", "domain"],
       "constructIn": ["cmd"]
     },
-    "cmd": {"dirs": ["cmd"], "allow": ["handler", "infra", "usecase"]}
+    "cmd": {"dirs": ["cmd"], "allow": ["inbound", "outbound", "usecase"]}
   },
   "features": {
     "inventory": {
       "dirs": ["internal/domain", "internal/usecase"],
-      "public": ["internal/usecase"]
+      "public": ["internal/usecase/availability"]
     }
   }
 }
 ```
 
-この例では在庫機能の外から使えるのは usecase だけです。通常の層の制限で infra から domain への依存が許されていても、在庫機能の非公開パッケージに直接依存すると `features.inventory.public` が指摘します。
+この例では在庫機能の外から使えるのは availability だけです。通常の層の制限で outbound から domain への依存が許されていても、在庫機能の非公開パッケージに直接依存すると `features.inventory.public` が指摘します。
 
 ## 時計を使うコードを追加する
 
@@ -65,19 +65,30 @@ cd "$tmp/shop"
 ```sh
 clean-go check
 clean-go baseline > "$tmp/baseline.json"
-printf 'package domain\n\nimport "time"\n\nfunc Now() time.Time { return time.Now() }\n' > internal/domain/clock.go
+printf 'package stock\n\nimport "time"\n\nfunc Now() time.Time { return time.Now() }\n' > internal/domain/stock/clock.go
 clean-go check --baseline "$tmp/baseline.json"
 ```
 
 最後のコマンドは `clock.go` の5行目の `time.Now` を指摘し、`1 new, 0 known, 0 resolved` と表示して終了コード 1 を返します。例えば、期限の判定が目的なら現在時刻を引数に取ります。
 
 ```sh
-printf 'package domain\n\nimport "time"\n\nfunc Expired(deadline, now time.Time) bool { return !now.Before(deadline) }\n' > internal/domain/clock.go
+printf 'package stock\n\nimport "time"\n\nfunc Expired(deadline, now time.Time) bool { return !now.Before(deadline) }\n' > internal/domain/stock/clock.go
 clean-go check --baseline "$tmp/baseline.json"
 clean-go check
 ```
 
 これで両方の検査が通ります。テストから期限の直前や期限と同じ時刻を渡せるようになります。
+
+## HTTP で試す
+
+コピー先で `go test ./...` を実行すると、在庫あり、在庫なし、未登録、取得失敗の各応答を確認できます。`go run ./cmd/shop` でローカルのサーバーが起動します。別のターミナルで次のコマンドを実行してください。
+
+```sh
+curl -I http://127.0.0.1:8080/stock/tea
+curl -I http://127.0.0.1:8080/stock/coffee
+```
+
+在庫のある tea は 204、在庫のない coffee は 404 です。確認後は起動したターミナルで Ctrl+C を押して終了します。SQL の実装は差し替え例です。実際に接続する場合は、利用する DB に対応したドライバーと接続先、テーブルを用意し、SQL のプレースホルダーをドライバーに合わせてください。
 
 ## 自分のプロジェクトに適用する
 

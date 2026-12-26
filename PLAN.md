@@ -8,7 +8,7 @@ Go のクリーンアーキテクチャで、どの層からどの層に依存�
 
 - [x] Go モジュール `github.com/s4na/clean-go` と CLI を作り、サポートする Go と golangci-lint v2 のバージョンを決める。CI では検証したバージョンを固定する。
 - [x] `clean-go init` で対象の `go.mod` を読み、`.clean-go.json` に層とディレクトリの対応、許可する依存先、禁止する経路を書き出す。既存ファイルは上書きしない。
-- [x] `clean-go check` でサンプルの正常例を通し、`domain` に `infra` の import を一つ加えると該当行で失敗することを確認する。最初の実装 PR では、この例に必要な範囲の設定生成までを含める。
+- [x] `clean-go check` でサンプルの正常例を通し、`domain` に `outbound` の import を一つ加えると該当行で失敗することを確認する。最初の実装 PR では、この例に必要な範囲の設定生成までを含める。
 
 初期設定では、同じ層の中での import を許可する。別の層への直接 import は次の表に従う。これは変更可能な初期値で、表の対象は同じ Go モジュール内のパッケージとする。
 
@@ -16,9 +16,9 @@ Go のクリーンアーキテクチャで、どの層からどの層に依存�
 | --- | --- | --- |
 | domain | `internal/domain` | なし |
 | usecase | `internal/usecase` | domain |
-| handler | `internal/handler` | usecase |
-| infra | `internal/infra` | usecase、domain |
-| cmd | `cmd` | handler、infra、usecase、domain |
+| inbound | `internal/adapter/inbound`、`internal/handler` | usecase |
+| outbound | `internal/adapter/outbound`、`internal/infra` | usecase、domain |
+| cmd | `cmd` | inbound、outbound、usecase、domain |
 
 ## 2. golangci-lint の設定を自動生成する
 
@@ -32,7 +32,7 @@ Go のクリーンアーキテクチャで、どの層からどの層に依存�
 ## 3. 設計ルール自体を検証する
 
 - [x] 対象パッケージを必ず一つの層に割り当てる。未分類、複数の層への一致、未知の層名や設定キーはエラーにし、問題のパスや項目名を表示する。
-- [x] 「直接 import できる層」と「間接的にも依存してはいけない層」を別々に指定できるようにする。初期設定では domain と usecase から infra への経路を禁止する。
+- [x] 「直接 import できる層」と「間接的にも依存してはいけない層」を別々に指定できるようにする。初期設定では domain と usecase から outbound への経路を禁止する。
 - [x] 許可された依存をたどり、禁止した層に到達する経路と、異なる層をまたぐ循環を検出する。実装に該当する import がまだなくても、矛盾した設定は拒否する。
 - [x] テスト用に domain、shared、infra の 3 層を定義し、domain から infra への経路を禁止する。`domain → shared` と `shared → infra` だけを許可すると、反例として経路全体が表示されることを確かめる。片方の許可を取り消すと通ることも確認する。
 - [x] 3 層の間で許可する直接依存の組み合わせ全 64 通りを試す。経路と循環を列挙して求めた期待値と検証処理の判定が一致することを確かめる。
@@ -41,7 +41,7 @@ Go のクリーンアーキテクチャで、どの層からどの層に依存�
 
 - [x] `go list -deps -json ./...` の `Imports` からパッケージごとの依存グラフを作る。層の分類には対象モジュールのパッケージを使い、外部パッケージを経由する禁止経路も調べる。
 - [x] テスト用に shared 層を追加し、domain から shared への依存と、shared から `database/sql` への直接 import を許可する。domain から SQL への依存を禁止すると、最短の違反経路 `domain → shared → database/sql` が表示されることを確認する。
-- [x] `usecase` が定義した interface を `infra` が実装し、`cmd` で組み立てる例は通す。実行時に DB が呼ばれることと、ソースコード上の依存方向を区別する。
+- [x] `usecase` が定義した interface を `outbound` が実装し、`cmd` で組み立てる例は通す。実行時に DB が呼ばれることと、ソースコード上の依存方向を区別する。
 - [x] 初版は Go モジュール一つを対象にする。OS、CPU、ビルドタグをそろえて検査し、テスト用コード、生成コード、別モジュールの扱いを明記する。対象が空の場合や読み込みに失敗した場合は成功扱いにしない。
 
 ## 5. CI で結果を再現できるようにする
