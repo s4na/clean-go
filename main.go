@@ -10,10 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/s4na/clean-go/internal/lintconfig"
 	"github.com/s4na/clean-go/internal/policy"
 )
 
-const usage = "usage: clean-go init | check"
+const usage = "usage: clean-go init | config | check"
 
 func main() {
 	code, err := run(os.Args[1:])
@@ -32,7 +33,7 @@ func run(args []string) (int, error) {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return 0, nil
-	case "init", "check":
+	case "init", "config", "check":
 	default:
 		return 0, errors.New(usage)
 	}
@@ -51,7 +52,19 @@ func run(args []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", policy.Filename, err)
 	}
-	return check(c)
+	project, err := projectLint()
+	if err != nil {
+		return 0, err
+	}
+	generated, err := lintconfig.Generate(c, project != "")
+	if err != nil {
+		return 0, err
+	}
+	if args[0] == "config" {
+		_, err = os.Stdout.Write(append(generated.Data, '\n'))
+		return 0, err
+	}
+	return check(c, generated, project)
 }
 
 // Use Go's own parser, without consulting a parent workspace or downloading tools.

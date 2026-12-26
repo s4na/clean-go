@@ -47,12 +47,12 @@ func TestDepguardDirectoryBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	data, err := Generate(c)
+	generated, err := Generate(c, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(t.TempDir(), "lint.json")
-	if err := os.WriteFile(config, data, 0600); err != nil {
+	if err := os.WriteFile(config, generated.Data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("golangci-lint", "run", "-c", config, "--allow-parallel-runners", "--show-stats=false", "./...")
