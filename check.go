@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/s4na/clean-go/internal/baseline"
 	"github.com/s4na/clean-go/internal/lintconfig"
 	"github.com/s4na/clean-go/internal/packages"
 	"github.com/s4na/clean-go/internal/policy"
@@ -32,7 +34,7 @@ func projectLint() (string, error) {
 	return project, nil
 }
 
-func check(c policy.Config, generated lintconfig.Output, project string) (int, error) {
+func check(c policy.Config, generated lintconfig.Output, project string, snapshot *report) (int, error) {
 	if err := requireLint(); err != nil {
 		return 0, err
 	}
@@ -49,9 +51,20 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 	if err != nil {
 		return 0, errors.New(strings.ReplaceAll(err.Error(), tmp, "<clean-go>"))
 	}
-	code, err := runLinters(c, generated, project, env, tmp)
+	code, err := runLinters(c, generated, project, env, tmp, snapshot)
 	if err != nil {
 		return 0, err
+	}
+	if snapshot != nil {
+		for _, f := range graph.Findings {
+			if err := snapshot.at(f.At, f.Rule, f.Detail); err != nil {
+				return 0, err
+			}
+		}
+		for _, v := range graph.Violations(c) {
+			snapshot.add(baseline.Issue{Rule: v.Rule, Detail: strings.Join(v.Path, " → ")}, v.String())
+		}
+		return snapshot.finish(c.Module)
 	}
 	for _, f := range graph.Findings {
 		fmt.Fprintln(os.Stderr, f)
@@ -64,7 +77,7 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 	return code, nil
 }
 
-func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string) (int, error) {
+func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string, snapshot *report) (int, error) {
 	var code int
 	run := func(file string, data []byte, tags []string) error {
 		if data != nil {
@@ -73,7 +86,7 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 				return err
 			}
 		}
-		status, err := lint(file, env, tmp, tags)
+		status, err := lint(file, env, tmp, tags, snapshot)
 		code = max(code, status)
 		return err
 	}
@@ -113,27 +126,47 @@ func requireLint() error {
 	return nil
 }
 
-func lint(file string, env []string, tmp string, tags []string) (int, error) {
+func lint(file string, env []string, tmp string, tags []string, snapshot *report) (int, error) {
 	// Reserve a distinct status for findings. A tool failure may also exit 1.
 	args := []string{"run", "-c", file, "--fix=false", "--modules-download-mode=readonly",
-		"--issues-exit-code=42", "--show-stats=false", "--color=never", "--output.text.path=stdout"}
+		"--issues-exit-code=42", "--show-stats=false", "--color=never"}
+	output := "text"
+	if snapshot != nil {
+		output = "json"
+		args = append(args, "--max-issues-per-linter=0", "--max-same-issues=0", "--uniq-by-line=false",
+			"--new=false", "--new-from-rev=", "--new-from-merge-base=", "--new-from-patch=", "--whole-files=false",
+			"--path-mode=abs", "--path-prefix=")
+	}
 	// A configured report destination could itself be a project file.
-	for _, format := range []string{"json", "tab", "html", "checkstyle", "code-climate", "junit-xml", "teamcity", "sarif"} {
-		args = append(args, "--output."+format+".path=")
+	for _, format := range []string{"text", "json", "tab", "html", "checkstyle", "code-climate", "junit-xml", "teamcity", "sarif"} {
+		dest := ""
+		if format == output {
+			dest = "stdout"
+		}
+		args = append(args, "--output."+format+".path="+dest)
 	}
 	if len(tags) != 0 {
 		args = append(args, "--build-tags="+strings.Join(tags, ","))
 	}
 	cmd := exec.Command("golangci-lint", append(args, "./...")...)
 	cmd.Env = env
-	out, err := cmd.CombinedOutput()
-	fmt.Fprint(os.Stderr, strings.ReplaceAll(string(out), tmp, "<clean-go>"))
-	if err == nil {
-		return 0, nil
+	var diagnostics bytes.Buffer
+	cmd.Stderr = &diagnostics
+	out, err := cmd.Output()
+	clean := func(data []byte) string { return strings.ReplaceAll(string(data), tmp, "<clean-go>") }
+	fmt.Fprint(os.Stderr, clean(diagnostics.Bytes()))
+	if snapshot == nil {
+		fmt.Fprint(os.Stderr, clean(out))
 	}
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 42 {
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 42) {
+		return 0, fmt.Errorf("golangci-lint run: %w", err)
+	}
+	if snapshot != nil {
+		return 0, snapshot.lintJSON(out, err != nil)
+	}
+	if err != nil {
 		return 1, nil
 	}
-	return 0, fmt.Errorf("golangci-lint run: %w", err)
+	return 0, nil
 }
