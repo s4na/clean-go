@@ -245,3 +245,36 @@ func Repeat(Recursive) {}
 		}
 	}
 }
+
+func TestUnsafeContract(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"model/pointer.go": `package model
+import "unsafe"
+type Pointer = unsafe.Pointer
+`,
+		"app/api.go": `package app
+import "unsafe"
+import "example.org/shop/model"
+func Direct(unsafe.Pointer) {}
+func Alias() []model.Pointer { return nil }
+func Ordinary(*int, uintptr) {}
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"model"}, DenyTypes: []string{"unsafe"}},
+		"model": {Dirs: []string{"model"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 2 {
+		t.Fatalf("expected direct and aliased unsafe pointers, got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		if f.At.Line != 4+i || !strings.Contains(f.Detail, "unsafe.Pointer") {
+			t.Errorf("unexpected %v", f)
+		}
+	}
+}

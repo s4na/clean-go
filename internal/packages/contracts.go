@@ -153,6 +153,11 @@ func visitType(t types.Type, seen map[types.Type]bool, report func(*types.TypeNa
 	seen[t] = true
 	visit := func(next types.Type) { visitType(next, seen, report) }
 	switch x := t.(type) {
+	case *types.Basic:
+		// unsafe.Pointer is the one basic type declared in a package.
+		if x.Kind() == types.UnsafePointer {
+			report(types.Unsafe.Scope().Lookup("Pointer").(*types.TypeName))
+		}
 	case *types.Alias:
 		report(x.Obj())
 		for i := 0; i < x.TypeArgs().Len(); i++ {
