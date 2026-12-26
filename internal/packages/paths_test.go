@@ -56,7 +56,7 @@ func TestShortestPaths(t *testing.T) {
 func TestDependencyInversion(t *testing.T) {
 	c := policy.Default("example.com/shop")
 	g := Graph{
-		Layers:  map[string]string{"main": "cmd", "app": "usecase", "db": "infra"},
+		Layers:  map[string]string{"main": "cmd", "app": "usecase", "db": "outbound"},
 		Imports: map[string][]string{"main": {"app", "db"}, "db": {"app", "database/sql"}, "app": nil, "database/sql": nil},
 	}
 	if got := g.Violations(c); len(got) > 0 {

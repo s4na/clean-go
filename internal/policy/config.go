@@ -34,15 +34,17 @@ type Layer struct {
 	ConstructIn        []string `json:"constructIn,omitempty"`
 }
 
+// Default groups packages by dependency direction. Also recognize the
+// original handler and infra roots so existing trees need no file moves.
 func Default(module string) Config {
 	return Config{
 		Module: module,
 		Layers: map[string]Layer{
-			"domain":  {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"infra"}, DenyPackages: []string{"database/sql", "net/http"}},
-			"usecase": {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"infra"}, DenyPackages: []string{"database/sql", "net/http"}},
-			"handler": {Dirs: []string{"internal/handler"}, Allow: []string{"usecase"}},
-			"infra":   {Dirs: []string{"internal/infra"}, Allow: []string{"usecase", "domain"}},
-			"cmd":     {Dirs: []string{"cmd"}, Allow: []string{"handler", "infra", "usecase", "domain"}},
+			"domain":   {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
+			"usecase":  {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"outbound"}, DenyPackages: []string{"database/sql", "net/http"}},
+			"inbound":  {Dirs: []string{"internal/adapter/inbound", "internal/handler"}, Allow: []string{"usecase"}},
+			"outbound": {Dirs: []string{"internal/adapter/outbound", "internal/infra"}, Allow: []string{"usecase", "domain"}},
+			"cmd":      {Dirs: []string{"cmd"}, Allow: []string{"inbound", "outbound", "usecase", "domain"}},
 		},
 	}
 }
