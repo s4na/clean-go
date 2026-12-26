@@ -29,3 +29,11 @@ rm internal/domain/probe.go
 初期値は [実装計画の表](PLAN.md) を参照してください。現在は通常の標準 lint と depguard による直接 import の検査に対応しています。`denyLayers` は禁止経路の指定で、間接依存の検査は今後追加します。
 
 実行環境の `GOOS`、`GOARCH` と `GOFLAGS` のビルドタグを引き継ぎます。例えば `GOFLAGS=-tags=production clean-go check` で本番用のファイルを含めて検査できます。`.clean-go.json` の `buildTags` にタグを指定すると、そちらを優先します。
+
+## 開発時の検証
+
+文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](.github/workflows/check.yml) が `ubuntu-slim` で次の3組を並列に実行します。手元でもリポジトリのルートで同じ検証ができます。
+
+- `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
+- `golangci-lint run ./...` で本体を検査します。
+- `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
