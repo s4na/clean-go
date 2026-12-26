@@ -16,6 +16,8 @@
 | `forbid` | Standard library functions forbidden in this layer, such as `["time.Now", "os.Getenv"]` |
 | `forbidGlobals` | Set to `true` to restrict package-level variable declarations. |
 | `denyTypes` | Import paths whose types cannot appear in declarations, including types from subpackages |
+| `denyStructTags` | Struct tag keys forbidden in this layer, such as `["json", "gorm"]` |
+| `narrowInterfaces` | Set to `true` to flag functions that use only some methods of an interface parameter from the same module. |
 | `localInterfaces` | Set to `true` to flag inputs that use interfaces defined in other packages of the same module. |
 | `interfaceProviders` | With `localInterfaces` enabled, allow a specific interface (`example.org/shop/model#Port`) or all interfaces defined in one package (`example.org/shop/model`). See [type boundaries](contracts.md#share-one-interface). |
 | `constructIn` | Other layers allowed to construct concrete types from this layer |
@@ -25,6 +27,8 @@
 | `buildTags` | Top-level array of build tags, such as `["production"]` |
 
 The [default configuration](../PLAN.md) defines five layers — domain, usecase, inbound, outbound, and cmd. You can omit directories for unused layers. Every package in the target module must match exactly one layer.
+
+To use an existing layout, see the [transfer and user update examples](boundaries.md).
 
 ### Assign a parent package and its children to different layers
 

@@ -12,6 +12,13 @@ func TestRejectInvalidSettings(t *testing.T) {
 		{`"one":{"dirs":["."],"Allow":["one"]}`, "Allow"},
 		{`"one":{"dirs":["."],"dirs":["x"]}`, "dirs"},
 		{`"one":{"dirs":["."],"forbid":["unknown"]}`, "unknown"},
+		{`"one":{"dirs":["."],"denyStructTags":[""]}`, "layers.one.denyStructTags"},
+		{`"one":{"dirs":["."],"denyStructTags":["db","db"]}`, "layers.one.denyStructTags"},
+		{`"one":{"dirs":["."],"denyStructTags":["json:"]}`, "layers.one.denyStructTags"},
+		{`"one":{"dirs":["."],"denyStructTags":["js on"]}`, "layers.one.denyStructTags"},
+		{`"one":{"dirs":["."],"denyStructTags":["db\n"]}`, "layers.one.denyStructTags"},
+		{`"one":{"dirs":["."],"narrowInterfaces":null}`, "narrowInterfaces"},
+		{`"one":{"dirs":["."],"narrowInterfaces":"true"}`, "narrowInterfaces"},
 		{`"one":{"dirs":["."],"denyTypes":["bad path"]}`, "denyTypes"},
 		{`"one":{"dirs":["."],"constructIn":[]}`, "constructIn"},
 		{`"one":{"dirs":["."],"constructIn":["unknown"]}`, "unknown"},
@@ -134,6 +141,25 @@ func TestInterfaceProviders(t *testing.T) {
 	} {
 		if got := layer.AllowsInterface(tc.pkg, tc.name); got != tc.want {
 			t.Errorf("permission for %s.%s = %t, want %t", tc.pkg, tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBoundaryOptions(t *testing.T) {
+	if d := Default("shop"); d.NeedsTypes() || d.NeedsTags() {
+		t.Fatal("default checks unexpectedly request package sources")
+	}
+	for _, narrow := range []bool{false, true} {
+		option := ""
+		if narrow {
+			option = `,"narrowInterfaces":true`
+		}
+		c, err := Parse([]byte(`{"module":"shop","layers":{"app":{"dirs":["."],"denyStructTags":["json","x-db"]`+option+`}}}`), "shop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.NeedsTypes() != narrow || !c.NeedsTags() || len(c.Layers["app"].DenyStructTags) != 2 {
+			t.Fatalf("unexpected tag or type checks with narrowInterfaces=%t", narrow)
 		}
 	}
 }

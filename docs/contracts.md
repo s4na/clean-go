@@ -46,12 +46,21 @@ Use the package path and name from the original declaration, even when the calle
 
 For example, Portainer’s `edgestacks` package ([zlib license](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/LICENSE)) uses both [`dataservices.DataStore`](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/http/handler/edgestacks/handler.go#L20-L28) and [`dataservices.EndpointService`](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/http/handler/edgestacks/endpoints.go#L11-L19). In a project with this layout, appending `#EndpointService` to the package path lets you share that smaller interface while still flagging inputs that require the entire store.
 
+## Keep inputs small
+
+Enable either rule on the consuming layer. Both are off by default. Try them on the `usecase` layer in the [layout examples](boundaries.md).
+
+- `"denyStructTags": ["json", "validate"]` checks struct fields declared in this layer. Put these tags on the HTTP request type and pass the values the use case needs. The rule includes unexported fields and anonymous structs inside functions. Keys are case sensitive and match even when the value is empty or `-`. Use `go vet` to check tag syntax.
+- `"narrowInterfaces": true` names the methods a function or method uses when it needs only part of an interface parameter. For example, a [lookup in Portainer](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/http/handler/edgestacks/endpoints.go#L19-L32) calls just `Endpoint` out of [12 methods on `EndpointService`](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/dataservices/interface.go#L118-L134). A one-method interface at the call site also makes test doubles easier to write.
+
+The second rule covers named interfaces defined in the same module. It follows aliases and embedded methods and counts method values and uses inside closures. It skips parameters with no method use or with other uses that obscure which methods are needed, such as passing the value on, storing it or asserting its type. An `interfaceProviders` exception affects only `localInterfaces`. Before changing a signature, check whether it must match an existing interface or caller.
+
 ## What each rule checks
 
 - `denyTypes` covers the specified import paths and their subpackages. It checks parameters, results, struct fields, and other parts of package-level function, method, and type declarations, including unexported declarations. It follows type aliases, type arguments, and exported fields of wrapper types. It skips uses confined to function bodies and the types of package variables. To forbid the dependency itself, use `denyPackages`.
 - `localInterfaces` flags interfaces defined in another package of the same module when used as parameters, fields, or embedded types. It also checks parameters of callbacks and anonymous interface methods. It excludes standard library types such as `io.Reader`, types from external modules, uses confined to return types, and type parameter constraints.
 - Set `constructIn` on the layer that contains the implementation. Code can construct its types in that layer and the layers you list. The rule checks named struct literals, the built-in `new`, and direct calls to package functions whose first result is the struct or a pointer to it. The function name must be `New` or `Open`, or start with either followed by an uppercase letter or digit. The rule skips methods, calls through function variables, and functions that return an interface as their first result.
 
-clean-go uses `go list -compiled -export` and `go/types` only when you enable one of these checks. It analyzes production code selected by the current build settings. If compilation fails, the check stops and returns exit status 2.
+Checking struct tags alone requires no type information. Enabling `narrowInterfaces` or any of the three rules above uses `go list -compiled -export` and `go/types`. It analyzes production code selected by the current build settings. If compilation fails, the check stops and returns exit status 2.
 
 [All guides](README.md)

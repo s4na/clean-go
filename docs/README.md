@@ -15,6 +15,7 @@ Start with the [first check](../README.md) or pick a task below.
 ## Choose rules
 
 - [Configure layers, lint checks, and build tags](configuration.md)
+- [Separate HTTP, business rules and storage in two Go layouts](boundaries.md)
 - [Decide which packages a feature exposes](features.md)
 - [Keep clocks, files, and global state out of business rules](purity.md)
 - [Check types, interfaces, and where implementations are created](contracts.md)

@@ -124,6 +124,16 @@ var cases = []mutation{
 		assertion: "permission for shop/ports.Reader = true, want false",
 	},
 	{
+		id: "ignore-empty-tag", file: "internal/packages/tags.go", test: "TestDenyStructTags",
+		before: `if _, found := reflect.StructTag(raw).Lookup(key); found {`, after: `if reflect.StructTag(raw).Get(key) != "" {`,
+		assertion: "expected four forbidden tags, got",
+	},
+	{
+		id: "narrow-forwarded-input", file: "internal/packages/narrow.go", test: "TestNarrowInterfaces",
+		before: `delete(used, info.Uses[n])`, after: `_ = info.Uses[n]`,
+		assertion: "expected only direct method selections, got",
+	},
+	{
 		id: "check-returned-interfaces", file: "internal/packages/contracts.go", test: "TestLocalInterfaceContainers",
 		before: `if rules.LocalInterfaces && input {`, after: `if rules.LocalInterfaces {`,
 		assertion: "expected only container inputs, got",
