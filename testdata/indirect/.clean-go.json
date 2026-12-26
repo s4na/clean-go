@@ -1,0 +1,7 @@
+{
+  "module": "example.com/indirect",
+  "layers": {
+    "domain": {"dirs": ["domain"], "allow": ["shared"], "denyPackages": ["database/sql"]},
+    "shared": {"dirs": ["shared"], "allow": []}
+  }
+}
