@@ -125,7 +125,7 @@ func (p listedPackage) parseSources(set *token.FileSet, layer string, keys []str
 		if file := parsed[name]; file != nil {
 			return file, nil
 		}
-		file, err := parser.ParseFile(set, name, nil, parser.SkipObjectResolution)
+		file, err := diagnostic.ParseFile(set, name, nil, parser.SkipObjectResolution)
 		if parsed != nil {
 			parsed[name] = file
 		}
