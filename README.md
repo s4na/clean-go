@@ -26,9 +26,24 @@ rm internal/domain/probe.go
 対象の `go.mod` があるディレクトリで `clean-go init` を実行します。既存の `.clean-go.json` は上書きしません。
 `layers` の各層に、モジュールからの相対パスを `dirs`、直接 import できる別の層の名前を `allow` に指定します。各ディレクトリは子孫を含み、`.` だけは直下のファイルに限ります。同じ層の中では自由に import できます。
 
-初期値は [実装計画の表](PLAN.md) を参照してください。現在は通常の標準 lint と depguard による直接 import の検査に対応しています。`denyLayers` は禁止経路の指定で、間接依存の検査は今後追加します。
+初期値は [実装計画の表](PLAN.md) を参照してください。`denyLayers` は禁止経路の指定で、間接依存の検査は今後追加します。
 
 実行環境の `GOOS`、`GOARCH` と `GOFLAGS` のビルドタグを引き継ぎます。例えば `GOFLAGS=-tags=production clean-go check` で本番用のファイルを含めて検査できます。`.clean-go.json` の `buildTags` にタグを指定すると、そちらを優先します。
+
+## lint の設定
+
+初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含めて直接 import を禁止します。
+時刻の取得を外から渡したい場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
+
+`clean-go config` は設計の検査に使う golangci-lint 設定をJSONで表示します。例えば、次の手順で設定の内容と形式を確認できます。
+
+```sh
+tmp=$(mktemp -d)
+clean-go config > "$tmp/lint.json"
+golangci-lint config verify -c "$tmp/lint.json"
+```
+
+`clean-go check` は同じ設定を一時ファイルに書き、検査が終わると削除します。モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかがあれば、その設定でも別に検査します。設計の検査と通常の検査のどちらで違反が見つかっても失敗します。自動修正とレポートのファイル出力は無効にします。既存設定がなければ標準のリンターも実行します。
 
 ## 開発時の検証
 

@@ -26,6 +26,10 @@ func Depguard(c policy.Config) map[string]any {
 				deny = append(deny, denyImport(path.Join(c.Module, dir), dir != ".", desc)...)
 			}
 		}
+		for _, pkg := range layer.DenyPackages {
+			desc := fmt.Sprintf("%s から %s への依存は禁止されています", from, pkg)
+			deny = append(deny, denyImport(pkg, true, desc)...)
+		}
 		if len(deny) == 0 {
 			continue
 		}

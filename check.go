@@ -14,7 +14,24 @@ import (
 
 const lintVersion = "2.16.0"
 
-func check(c policy.Config) (int, error) {
+func projectLint() (string, error) {
+	var project string
+	for _, ext := range []string{"yml", "yaml", "toml", "json"} {
+		file := ".golangci." + ext
+		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return "", err
+		}
+		if project != "" {
+			return "", fmt.Errorf("multiple lint configurations: choose one of %s and %s", project, file)
+		}
+		project = file
+	}
+	return project, nil
+}
+
+func check(c policy.Config, generated lintconfig.Output, project string) (int, error) {
 	if err := requireLint(); err != nil {
 		return 0, err
 	}
@@ -27,15 +44,19 @@ func check(c policy.Config) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	data, err := lintconfig.Generate(c)
-	if err != nil {
-		return 0, err
+	if project != "" && !generated.HasRules {
+		return lint(project, env, tmp, c.BuildTags)
 	}
 	file := filepath.Join(tmp, "lint.json")
-	if err := os.WriteFile(file, data, 0600); err != nil {
+	if err := os.WriteFile(file, generated.Data, 0600); err != nil {
 		return 0, err
 	}
-	return lint(file, env, tmp)
+	code, err := lint(file, env, tmp, nil)
+	if err != nil || project == "" {
+		return code, err
+	}
+	other, err := lint(project, env, tmp, c.BuildTags)
+	return max(code, other), err
 }
 
 func requireLint() error {
@@ -52,10 +73,18 @@ func requireLint() error {
 	return nil
 }
 
-func lint(file string, env []string, tmp string) (int, error) {
+func lint(file string, env []string, tmp string, tags []string) (int, error) {
 	// Reserve a distinct status for findings. A tool failure may also exit 1.
-	cmd := exec.Command("golangci-lint", "run", "-c", file, "--fix=false",
-		"--issues-exit-code=42", "--show-stats=false", "--color=never", "./...")
+	args := []string{"run", "-c", file, "--fix=false", "--modules-download-mode=readonly",
+		"--issues-exit-code=42", "--show-stats=false", "--color=never", "--output.text.path=stdout"}
+	// A configured report destination could itself be a project file.
+	for _, format := range []string{"json", "tab", "html", "checkstyle", "code-climate", "junit-xml", "teamcity", "sarif"} {
+		args = append(args, "--output."+format+".path=")
+	}
+	if len(tags) != 0 {
+		args = append(args, "--build-tags="+strings.Join(tags, ","))
+	}
+	cmd := exec.Command("golangci-lint", append(args, "./...")...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	fmt.Fprint(os.Stderr, strings.ReplaceAll(string(out), tmp, "<clean-go>"))

@@ -20,17 +20,19 @@ type Config struct {
 }
 
 type Layer struct {
-	Dirs       []string `json:"dirs"`
-	Allow      []string `json:"allow"`
-	DenyLayers []string `json:"denyLayers,omitempty"`
+	Dirs         []string `json:"dirs"`
+	Allow        []string `json:"allow"`
+	DenyLayers   []string `json:"denyLayers,omitempty"`
+	DenyPackages []string `json:"denyPackages,omitempty"`
+	Forbid       []string `json:"forbid,omitempty"`
 }
 
 func Default(module string) Config {
 	return Config{
 		Module: module,
 		Layers: map[string]Layer{
-			"domain":  {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"infra"}},
-			"usecase": {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"infra"}},
+			"domain":  {Dirs: []string{"internal/domain"}, Allow: []string{}, DenyLayers: []string{"infra"}, DenyPackages: []string{"database/sql", "net/http"}},
+			"usecase": {Dirs: []string{"internal/usecase"}, Allow: []string{"domain"}, DenyLayers: []string{"infra"}, DenyPackages: []string{"database/sql", "net/http"}},
 			"handler": {Dirs: []string{"internal/handler"}, Allow: []string{"usecase"}},
 			"infra":   {Dirs: []string{"internal/infra"}, Allow: []string{"usecase", "domain"}},
 			"cmd":     {Dirs: []string{"cmd"}, Allow: []string{"handler", "infra", "usecase", "domain"}},
@@ -65,6 +67,16 @@ func Parse(data []byte, module string) (Config, error) {
 		for _, dir := range layer.Dirs {
 			if !fs.ValidPath(dir) || strings.ContainsAny(dir, `\*?[]{}:$ `) {
 				return Config{}, fmt.Errorf("layers.%s.dirs: invalid module-relative directory %q", name, dir)
+			}
+		}
+		for _, pkg := range layer.DenyPackages {
+			if !fs.ValidPath(pkg) || pkg == "." || strings.ContainsAny(pkg, `\*?[]{}:$ `) {
+				return Config{}, fmt.Errorf("layers.%s.denyPackages: invalid import path %q", name, pkg)
+			}
+		}
+		for _, id := range layer.Forbid {
+			if id != "time.Now" {
+				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (expected time.Now)", name, id)
 			}
 		}
 		for _, to := range slices.Concat(layer.Allow, layer.DenyLayers) {
