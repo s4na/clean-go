@@ -35,15 +35,12 @@ func Depguard(c policy.Config) map[string]any {
 		}
 		var files []string
 		for _, dir := range layer.Dirs {
-			if dir == "." {
-				files = append(files, "${base-path}/*.go")
-			} else {
-				files = append(files, "${base-path}/"+dir+"/**.go")
-			}
+			files = append(files, goFiles(dir))
 		}
 		// golangci-lint lowercases rule names and disallows dots in them.
 		rules[fmt.Sprintf("layer-%d", i+1)] = map[string]any{"files": files, "deny": deny}
 	}
+	addFeatureRules(rules, c)
 	if len(rules) == 0 {
 		return nil
 	}
@@ -55,13 +52,30 @@ type denial struct {
 	Desc string `json:"desc"`
 }
 
-// depguard matches prefixes unless the pattern ends in $. Separate the
-// exact package and its children to avoid matching siblings such as domain2.
+func goFiles(dir string) string {
+	if dir == "." {
+		return "${base-path}/*.go"
+	}
+	return "${base-path}/" + dir + "/**.go"
+}
+
+// depguard v2.3 strips double quotes but keeps backticks on raw imports.
+func exactImport(pkg string) []string {
+	return []string{pkg + "$", "`" + pkg + "`$"}
+}
+
+func denyChildren(pkg, desc string) []denial {
+	return []denial{{pkg + "/", desc}, {"`" + pkg + "/", desc}}
+}
+
+// Separate the exact package and its children to avoid matching siblings.
 func denyImport(pkg string, children bool, desc string) []denial {
-	// depguard v2.3 strips double quotes but keeps backticks on raw imports.
-	deny := []denial{{pkg + "$", desc}, {"`" + pkg + "`$", desc}}
+	var deny []denial
+	for _, exact := range exactImport(pkg) {
+		deny = append(deny, denial{exact, desc})
+	}
 	if children {
-		deny = append(deny, denial{pkg + "/", desc}, denial{"`" + pkg + "/", desc})
+		deny = append(deny, denyChildren(pkg, desc)...)
 	}
 	return deny
 }
