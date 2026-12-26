@@ -24,11 +24,13 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: '1.27.4'
-          cache-dependency-path: go.mod
+          cache: ${{ matrix.task != 'lint' }}
+          cache-dependency-path: ${{ matrix.task == 'sample' && 'testdata/shop/go.mod' || 'go.mod' }}
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           install-only: true
+          problem-matchers: ${{ matrix.task != 'sample' }}
       - name: Format, test, vet and build
         if: matrix.task == 'go'
         run: |
@@ -45,4 +47,9 @@ jobs:
         run: golangci-lint run ./...
       - name: Exercise the CLI
         if: matrix.task == 'sample'
+        # Compile the pure-Go example without inlining. The go job also
+        # builds clean-go with default compiler settings.
+        env:
+          CGO_ENABLED: '0'
+          GOFLAGS: '-gcflags=all=-l'
         run: sh scripts/smoke.sh

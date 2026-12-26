@@ -34,7 +34,7 @@ expect 0 clean-go check
 
 printf '//go:build production\n\npackage domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/tagged.go
 expect 0 clean-go check
-expect 1 env GOFLAGS=-tags=production clean-go check
+expect 1 env GOFLAGS="${GOFLAGS:-} -tags=production" clean-go check
 grep 'internal/domain/tagged.go:5:.*depguard' "$tmp/output"
 
 # Existing checks must still run, even if they request automatic fixes
@@ -70,17 +70,19 @@ cmp "$tmp/source" internal/domain/probe.go
 cmp .golangci.yml "$tmp/lint"
 cmp go.mod "$tmp/mod"
 test ! -e go.sum
-
-for pkg in database/sql database/sql/driver net/http net/http/httptest; do
-    printf 'package domain\n\nimport _ "%s"\n' "$pkg" > internal/domain/probe.go
-    expect 1 clean-go check
-    grep 'probe.go:3:.*depguard' "$tmp/output"
-done
 rm internal/domain/probe.go
+
+# Check all five diagnostics in one run of the same module.
+for pkg in database/sql database/sql/driver net/http net/http/httptest; do
+    printf 'package domain\n\nimport _ "%s"\n' "$pkg" > "internal/domain/probe_${pkg##*/}.go"
+done
 printf 'package usecase\n\nimport _ "database/sql"\n' > internal/usecase/probe.go
 expect 1 clean-go check
-grep 'probe.go:3:.*depguard' "$tmp/output"
-rm internal/usecase/probe.go
+for name in sql driver http httptest; do
+    grep "domain/probe_$name.go:3:.*depguard" "$tmp/output"
+done
+grep 'usecase/probe.go:3:.*depguard' "$tmp/output"
+rm internal/domain/probe_*.go internal/usecase/probe.go
 
 sed '/"domain": {/a\
       "forbid": ["time.Now"],
