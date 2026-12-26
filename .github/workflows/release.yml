@@ -1,0 +1,82 @@
+name: Release
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Keep version selection and publication together, including when pushes overlap.
+concurrency:
+  group: release-main
+  queue: max
+
+jobs:
+  prepare:
+    if: github.repository == 's4na/clean-go' && !github.event.deleted
+    runs-on: ubuntu-slim
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        name: Select the next version
+        run: bash scripts/release-version.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.version.outputs.install == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install the CLI and initialize the example
+        if: steps.version.outputs.install == 'true'
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP" go install .
+          cd testdata/shop
+          "$RUNNER_TEMP/clean-go" --version
+          "$RUNNER_TEMP/clean-go" init
+          test -s .clean-go.json
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and GitHub release for this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # A retry of just this job can reuse old outputs from prepare.
+          # GitHub ignores --target if the tag already exists.
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            echo "Tag $TAG already exists. Re-run the entire workflow to refresh the version." >&2
+            exit 1
+          fi
+          cat > notes.md <<EOF
+          Check Clean Architecture rules in one Go module. Find forbidden imports, follow indirect dependencies and track new violations against a baseline.
+
+          ## Install
+
+          Use Go 1.27.4 and golangci-lint v2.16.0. Run these commands with your Go bin directory on PATH.
+
+          \`\`\`sh
+          go install github.com/s4na/clean-go@$TAG
+          clean-go --version
+          \`\`\`
+
+          ## Scope
+
+          Architecture checks cover production packages selected by the current build settings. They skip test files and cannot decide where business logic belongs.
+
+          [Getting started](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.md) · [日本語](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.ja.md)
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "clean-go $TAG" --latest --notes-file notes.md --generate-notes

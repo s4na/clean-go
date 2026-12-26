@@ -7,7 +7,7 @@
 On pull requests, [GitHub Actions](../.github/workflows/check.yml) runs four jobs in parallel on `ubuntu-slim`. These jobs skip changes limited to documentation and the license. To run the same checks locally, start at the repository root.
 
 - `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`. It also runs `sh scripts/smoke.sh diagnostics` to check indirect dependencies and error handling.
-- `lint` runs `golangci-lint run ./...` on the CLI.
+- `lint` runs `golangci-lint run ./...` on the CLI. It also checks release numbering in a temporary Git repository with `bash scripts/test-release-version.sh`.
 - `example` runs `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)`. This skips optimization and inlining for the Go standard library to speed up a cold build. The example and its tests use the default compiler settings.
 - `sample` runs `sh scripts/smoke.sh shop` to copy the inventory example into a temporary directory and exercise the CLI.
 
@@ -16,6 +16,14 @@ Run `sh scripts/smoke.sh` to exercise all CLI scenarios together.
 If you change how clean-go checks dependency paths, follow the [Lean proofs and Go comparison guide](../proofs/README.md) and run `go run ./proofs`. Only this comparison requires Lean.
 
 To see whether the tests catch an incorrect rule, run the [mutation tests](../scripts/mutation/README.md) with `go run ./scripts/mutation`. Each mutation changes one decision and checks that the expected test fails for the intended reason. List the cases with `go run ./scripts/mutation -list`.
+
+## Publish on GitHub
+
+Each push to `main`, including a PR merge, starts the [release workflow](../.github/workflows/release.yml). A push containing several commits releases the tip once. The first version is `v0.1.0`. Each subsequent push increments the patch number of the highest stable tag. The workflow ignores prerelease tags and skips commits already covered by the latest stable tag.
+
+The workflow installs the CLI and runs `init` on the inventory example before publishing. It skips that check when only Markdown or the license changed. Only the publishing job can write to the repository. It uses `gh release create` with the pushed commit SHA and publishes [release notes and source archives](https://github.com/s4na/clean-go/releases). Go builds the CLI when you [install it](getting-started.md).
+
+After a transient failure, rerun the entire workflow so it reads the current tags. If Git history diverged, check the latest tag and the history of `main` before retrying. Never move a published tag.
 
 ## Keep both languages in sync
 

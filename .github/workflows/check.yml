@@ -62,6 +62,9 @@ jobs:
       - name: Lint
         if: matrix.task == 'lint'
         run: golangci-lint run ./...
+      - name: Check automatic release numbering
+        if: matrix.task == 'lint'
+        run: bash scripts/test-release-version.sh
       - name: Test the example module
         if: matrix.task == 'example'
         working-directory: testdata/shop

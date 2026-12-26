@@ -4,18 +4,21 @@
 
 ## インストール
 
-Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加してください。他のバージョンの golangci-lint では検査を開始しません。clean-go は検査中にツールをインストールしません。
+[Go 1.27.4](https://go.dev/dl/#go1.27.4) と [golangci-lint v2.16.0](https://github.com/golangci/golangci-lint/releases/tag/v2.16.0) を用意し、両方を `PATH` に追加してください。他のバージョンの golangci-lint では検査を開始しません。clean-go は検査中にツールをインストールしません。
 
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@a01e99e3de51
+go install github.com/s4na/clean-go@latest
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
+clean-go --version
 clean-go --help
 ```
 
-上のコマンドは検証したコミットを指定しています。このリポジトリの作業中のコードを使う場合は、リポジトリのルートで `go install .` を実行します。
+[最新版の変更点](https://github.com/s4na/clean-go/releases/latest)を確認してから、上の `go install` をもう一度実行すると更新できます。`clean-go --version` でインストールしたバージョンを確認してください。
+
+[CI](ci.ja.md) と手元で同じバージョンを使うには、`go install github.com/s4na/clean-go@v0.1.0` のようにタグを指定します。このリポジトリの作業中のコードを使う場合は、リポジトリのルートで `go install .` を実行します。
 
 ## 新しいモジュールで試す
 

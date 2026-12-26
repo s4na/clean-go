@@ -6,6 +6,8 @@
 
 対象モジュールがリポジトリ直下にある場合の例です。既に Go と golangci-lint を用意するジョブがあれば、最後の2ステップを追加できます。
 
+検査の結果がリリースのたびに変わらないように、例では clean-go を `v0.1.0` に固定しています。更新するには、[リリースノート](https://github.com/s4na/clean-go/releases/latest)を確認し、新しいバージョンを手元で試してから、ワークフローのタグを書き換えます。
+
 ```yaml
 name: architecture
 on:
@@ -30,7 +32,7 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
-      - run: go install github.com/s4na/clean-go@a01e99e3de51
+      - run: go install github.com/s4na/clean-go@v0.1.0
       - run: clean-go check
 ```
 

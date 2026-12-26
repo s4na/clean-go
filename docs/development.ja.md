@@ -7,7 +7,7 @@
 文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](../.github/workflows/check.yml) が `ubuntu-slim` で次の4組を並列に実行します。手元でもリポジトリのルートで同じ検査項目を確認できます。
 
 - `go` では `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。`sh scripts/smoke.sh diagnostics` で間接依存とエラー時の挙動も確認します。
-- `lint` では `golangci-lint run ./...` で本体を検査します。
+- `lint` では `golangci-lint run ./...` で本体を検査します。`bash scripts/test-release-version.sh` で一時的な Git リポジトリを作り、リリース番号の決め方も検証します。
 - `example` では `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)` を実行します。初回ビルドを短縮するため、Go 標準ライブラリの最適化とインライン化を省きます。サンプル本体とテストには通常のコンパイラ設定を使います。
 - `sample` では `sh scripts/smoke.sh shop` で在庫サンプルを一時ディレクトリにコピーし、CLI の動作を確認します。
 
@@ -16,6 +16,14 @@
 依存経路の判定を変更したときは、[Lean の証明と Go の照合手順](../proofs/README.ja.md)に従って `go run ./proofs` を実行できます。Lean はこの照合でのみ使います。
 
 [ミューテーションテスト](../scripts/mutation/README.ja.md)では、`go run ./scripts/mutation` で判定を一つずつ変更し、対応するテストが意図した理由で失敗するかを確認できます。対象の一覧は `go run ./scripts/mutation -list` で表示します。
+
+## GitHub で公開する
+
+PR のマージを含め、`main` に push するたびに[公開ワークフロー](../.github/workflows/release.yml)が動きます。複数のコミットをまとめて push すると、最後のコミットを1回だけ公開します。初回は `v0.1.0` です。次回からは、正式版のタグのうち最も大きいバージョンのパッチ番号を1ずつ増やします。プレリリースのタグは無視し、最新の正式版に含まれるコミットは再公開しません。
+
+公開前に CLI をインストールし、在庫サンプルで `init` を実行します。Markdown またはライセンスだけを変更した場合はこの検査を省きます。リポジトリへの書き込み権限は公開ジョブだけに付与します。`gh release create` に push されたコミットの SHA を指定して、[リリースノートとソースコード](https://github.com/s4na/clean-go/releases)を公開します。[インストール](getting-started.ja.md)の際に Go が CLI をビルドします。
+
+一時的なエラーで失敗した場合は、最新のタグを取得し直すため、ワークフロー全体を再実行します。履歴が分岐していたら、最新のタグと `main` の履歴を確認してください。公開済みのタグは移動しません。
 
 ## 英語版と日本語版を同期する
 

@@ -8,13 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/s4na/clean-go/internal/lintconfig"
 	"github.com/s4na/clean-go/internal/policy"
 )
 
-const usage = "usage: clean-go init | config [--style] | baseline | check [--baseline FILE]"
+const usage = "usage: clean-go init | config [--style] | baseline | check [--baseline FILE] | version | --version"
 
 func main() {
 	code, err := run(os.Args[1:])
@@ -39,6 +40,13 @@ func run(args []string) (int, error) {
 	switch args[0] {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
+		return 0, nil
+	case "version", "--version":
+		version := "(devel)"
+		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+			version = info.Main.Version
+		}
+		fmt.Println("clean-go", version)
 		return 0, nil
 	case "init", "config", "check", "baseline":
 	default:

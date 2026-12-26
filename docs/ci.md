@@ -6,6 +6,8 @@
 
 This example assumes the module is at the repository root. If a job already sets up Go and golangci-lint, you can add just the last two steps.
 
+This example pins clean-go to `v0.1.0` so a new release won’t change your checks. To upgrade, read the [release notes](https://github.com/s4na/clean-go/releases/latest), try the new version locally, then update the tag in the workflow.
+
 ```yaml
 name: architecture
 on:
@@ -30,7 +32,7 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
-      - run: go install github.com/s4na/clean-go@a01e99e3de51
+      - run: go install github.com/s4na/clean-go@v0.1.0
       - run: clean-go check
 ```
 
