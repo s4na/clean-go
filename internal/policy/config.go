@@ -14,21 +14,23 @@ import (
 const Filename = ".clean-go.json"
 
 type Config struct {
-	Module    string           `json:"module"`
-	Layers    map[string]Layer `json:"layers"`
-	BuildTags []string         `json:"buildTags,omitempty"`
+	Module    string             `json:"module"`
+	Layers    map[string]Layer   `json:"layers"`
+	BuildTags []string           `json:"buildTags,omitempty"`
+	Features  map[string]Feature `json:"features,omitempty"`
 }
 
 type Layer struct {
-	InterfaceProviders []string `json:"interfaceProviders,omitempty"`
-	DenyTypes          []string `json:"denyTypes,omitempty"`
-	LocalInterfaces    bool     `json:"localInterfaces,omitempty"`
-	ConstructIn        []string `json:"constructIn,omitempty"`
 	Dirs               []string `json:"dirs"`
 	Allow              []string `json:"allow"`
 	DenyLayers         []string `json:"denyLayers,omitempty"`
 	DenyPackages       []string `json:"denyPackages,omitempty"`
 	Forbid             []string `json:"forbid,omitempty"`
+	ForbidGlobals      bool     `json:"forbidGlobals,omitempty"`
+	InterfaceProviders []string `json:"interfaceProviders,omitempty"`
+	DenyTypes          []string `json:"denyTypes,omitempty"`
+	LocalInterfaces    bool     `json:"localInterfaces,omitempty"`
+	ConstructIn        []string `json:"constructIn,omitempty"`
 }
 
 func Default(module string) Config {
@@ -80,8 +82,8 @@ func Parse(data []byte, module string) (Config, error) {
 			}
 		}
 		for _, id := range layer.Forbid {
-			if id != "time.Now" {
-				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (expected time.Now)", name, id)
+			if !knownFunction(id) {
+				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (see docs/purity.md)", name, id)
 			}
 		}
 		if len(layer.InterfaceProviders) != 0 && !layer.LocalInterfaces {
@@ -105,6 +107,9 @@ func Parse(data []byte, module string) (Config, error) {
 				return Config{}, fmt.Errorf("layers.%s references unknown layer %q", name, to)
 			}
 		}
+	}
+	if err := c.validateFeatures(); err != nil {
+		return Config{}, err
 	}
 	return c, c.ValidateDesign()
 }

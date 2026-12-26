@@ -17,6 +17,9 @@ func TestRejectInvalidSettings(t *testing.T) {
 		{`"one":{"dirs":["."],"constructIn":["unknown"]}`, "unknown"},
 		{`"one":{"dirs":["."],"interfaceProviders":["shop/shared"]}`, "localInterfaces"},
 		{`"one":{"dirs":["."],"localInterfaces":true,"interfaceProviders":["shopx/shared"]}`, "interfaceProviders"},
+		{`"one":{"dirs":["."],"forbid":["os.GetEnv"]}`, "os.GetEnv"},
+		{`"one":{"dirs":["."],"forbid":["rand.Int"]}`, "rand.Int"},
+		{`"one":{"dirs":["."],"forbidGlobals":"true"}`, "forbidGlobals"},
 		{`"one":{"dirs":["../another"]}`, "../another"},
 		{`"one":{"dirs":["."],"allow":["two"]},"two":{"dirs":["b"],"allow":["one"]}`, "one → two → one"},
 	} {

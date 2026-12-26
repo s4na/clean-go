@@ -15,6 +15,9 @@ type Violation struct {
 }
 
 func (v Violation) String() string {
+	if strings.HasPrefix(v.Rule, "features.") {
+		return fmt.Sprintf("%s: %s\n  機能の外からは公開パッケージを経由してください。", v.Rule, strings.Join(v.Path, " → "))
+	}
 	return fmt.Sprintf("%s: %s\n  修正例として、呼び出し側に interface を定義し、cmd で実装を渡します。",
 		v.Rule, strings.Join(v.Path, " → "))
 }
@@ -28,8 +31,8 @@ func (g *Graph) Violations(c policy.Config) []Violation {
 			reverse[dep] = append(reverse[dep], pkg)
 		}
 	}
-	var result []Violation
 	sources := slices.Sorted(maps.Keys(g.Layers))
+	result := g.featureViolations(c, sources)
 	// depguard inspects literals. Go also resolves escape sequences and
 	// imports from packages outside the ./... roots.
 	for _, from := range sources {
