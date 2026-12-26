@@ -14,7 +14,7 @@ import (
 	"github.com/s4na/clean-go/internal/policy"
 )
 
-const usage = "usage: clean-go init | config [--style] | check"
+const usage = "usage: clean-go init | config [--style] | baseline | check [--baseline FILE]"
 
 func main() {
 	code, err := run(os.Args[1:])
@@ -27,14 +27,20 @@ func main() {
 
 func run(args []string) (int, error) {
 	style := len(args) == 2 && args[0] == "config" && args[1] == "--style"
-	if len(args) != 1 && !style {
+	var snapshot *report
+	switch {
+	case len(args) == 1 && args[0] == "baseline":
+		snapshot = &report{}
+	case len(args) == 3 && args[0] == "check" && args[1] == "--baseline" && args[2] != "":
+		snapshot = &report{path: args[2]}
+	case len(args) != 1 && !style:
 		return 0, errors.New(usage)
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return 0, nil
-	case "init", "config", "check":
+	case "init", "config", "check", "baseline":
 	default:
 		return 0, errors.New(usage)
 	}
@@ -73,7 +79,7 @@ func run(args []string) (int, error) {
 		_, err = os.Stdout.Write(append(generated.Data, '\n'))
 		return 0, err
 	}
-	return check(c, generated, project)
+	return check(c, generated, project, snapshot)
 }
 
 // Use Go's own parser, without consulting a parent workspace or downloading tools.
