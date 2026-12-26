@@ -62,4 +62,65 @@ var cases = []mutation{
 		before: `denyImport(path.Join(c.Module, dir), dir != ".", desc)`, after: `denyImport(path.Join(c.Module, dir), false, desc)`,
 		assertion: "missing domain/a.go:2:",
 	},
+	{
+		id: "ignore-rand-v2", file: "internal/lintconfig/purity.go", test: "TestLayerSideEffects",
+		before: `if pkg == "math/rand/v2" {`, after: `if pkg == "math/rand" {`,
+		assertion: "missing domain2/bad.go:4:",
+	},
+	{
+		id: "allow-globals", file: "internal/lintconfig/purity.go", test: "TestLayerSideEffects",
+		before: `return forbid, len(globalDirs) != 0, rules`, after: `return forbid, false, rules`,
+		assertion: "missing domain/sub/bad.go:3:",
+	},
+	{
+		id: "exempt-shared-code", file: "internal/packages/features.go", test: "TestFeatureImports",
+		before: `if private[to] &&`, after: `if owner[from] != "" && private[to] &&`,
+		assertion: "unexpected paths:",
+	},
+	{
+		id: "publish-feature-children", file: "internal/lintconfig/features.go", test: "TestFeatureRules",
+		before: `if dir != "." {`, after: `if dir == "." {`,
+		assertion: "expected five violations: exit status 1",
+	},
+	{
+		id: "skip-style-tests", file: "internal/lintconfig/style.go", test: "TestStyle",
+		before: `"tests":                 true`, after: `"tests":                 false`,
+		assertion: `missing "testinggoroutine:"`,
+	},
+	{
+		id: "allow-exact-type-package", file: "internal/packages/contracts.go", test: "TestContracts",
+		before: `path == deny || strings.HasPrefix(path, deny+"/")`, after: `strings.HasPrefix(path, deny+"/")`,
+		assertion: "got [app/api.go:8:",
+	},
+	{
+		id: "check-returned-interfaces", file: "internal/packages/contracts.go", test: "TestLocalInterfaceContainers",
+		before: `if rules.LocalInterfaces && input {`, after: `if rules.LocalInterfaces {`,
+		assertion: "expected only container inputs, got",
+	},
+	{
+		id: "ignore-anonymous-interface", file: "internal/packages/contracts.go", test: "TestLocalInterfaceContainers",
+		before:    "case *types.Interface:\n\t\tfor embedded := range x.EmbeddedTypes() {\n\t\t\tvisit(embedded)\n\t\t}",
+		after:     "case *types.Interface: return",
+		assertion: "expected only container inputs, got",
+	},
+	{
+		id: "block-assembly", file: "internal/packages/construction.go", test: "TestConstruction",
+		before: `!slices.Contains(allowed, layer)`, after: `!slices.Contains(allowed, target)`,
+		assertion: "allowed assembly: &{[cmd/use.go:",
+	},
+	{
+		id: "skip-nested-embedding", file: "internal/packages/contracts.go", test: "TestPromotedContractFields",
+		before: `else if f.Embedded() {`, after: `else if f.Embedded() && s == fields {`,
+		assertion: "expected only the promoted Record.Text field, got []",
+	},
+	{
+		id: "reuse-baseline-count", file: "internal/baseline/baseline.go", test: "TestCompareOccurrences",
+		before: `s.Entries[key]--`, after: `s.Entries[key]++`,
+		assertion: "want fresh=",
+	},
+	{
+		id: "ignore-declaration", file: "internal/baseline/baseline.go", test: "TestReplacementIsNew",
+		before: `source = strings.Join(lines, "\n")`, after: `source = lines[len(lines)-1]`,
+		assertion: "replacement [{forbidigo internal/domain/time.go",
+	},
 }
