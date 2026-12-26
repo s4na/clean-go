@@ -6,6 +6,8 @@ Go のパッケージ間の依存が、チームで決めた層のルールに�
 layers.domain.denyPackages[database/sql]: example.com/indirect/domain → example.com/indirect/shared → database/sql
 ```
 
+導入例は[在庫確認のサンプル](docs/shop.md)にまとめています。層と機能の境界を決め、DB 型や現在時刻への依存を検査し、Google Go Style の追加検査も実行できます。
+
 ## インストール
 
 Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加してください。他のバージョンの golangci-lint では検査を開始しません。clean-go は検査中にツールをインストールしません。
@@ -13,7 +15,7 @@ Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加し
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@726c54f98f02
+go install github.com/s4na/clean-go@3dd591d44ad2
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go --help
@@ -100,6 +102,12 @@ cmp "$tmp/mod.before" go.mod
 | `denyPackages` | 依存を禁止する import パス。サブパッケージも対象 |
 | `forbid` | 層ごとに禁止する標準ライブラリの関数。例は `["time.Now", "os.Getenv"]` |
 | `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
+| `denyTypes` | 宣言で使用を禁止する型の提供元の import パス。配下を含む |
+| `localInterfaces` | `true` で、同じモジュールの別パッケージが定義した interface の受け取りを検査 |
+| `interfaceProviders` | `localInterfaces` の例外として認めるパッケージの完全な import パス |
+| `constructIn` | この層の具象型を生成できる他の層の名前 |
+| `features` | 最上位に指定する機能ごとのディレクトリと公開するパッケージ |
+| `googleStyle` | 最上位に `true` を指定するとテストを含むスタイル検査も実行 |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
@@ -191,7 +199,7 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
-      - run: go install github.com/s4na/clean-go@726c54f98f02
+      - run: go install github.com/s4na/clean-go@3dd591d44ad2
       - run: clean-go check
 ```
 
