@@ -29,7 +29,7 @@ func purity(c policy.Config) (forbid []map[string]string, globals bool, rules []
 		if pkg == "math/rand/v2" {
 			short = "rand"
 		}
-		msg := id + " の使用を避け、必要な値や処理を呼び出し側から渡してください"
+		msg := id + " is forbidden here. Pass the value or function from the caller."
 		forbid = append(forbid, map[string]string{
 			"pattern": "^" + regexp.QuoteMeta(short+"."+name) + "$",
 			"pkg":     "^" + regexp.QuoteMeta(pkg) + "$",

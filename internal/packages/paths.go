@@ -16,9 +16,9 @@ type Violation struct {
 
 func (v Violation) String() string {
 	if strings.HasPrefix(v.Rule, "features.") {
-		return fmt.Sprintf("%s: %s\n  機能の外からは公開パッケージを経由してください。", v.Rule, strings.Join(v.Path, " → "))
+		return fmt.Sprintf("%s: %s\n  Use a public package when importing from outside the feature.", v.Rule, strings.Join(v.Path, " → "))
 	}
-	return fmt.Sprintf("%s: %s\n  修正例として、呼び出し側に interface を定義し、cmd で実装を渡します。",
+	return fmt.Sprintf("%s: %s\n  For example, define an interface in the consumer and inject its implementation from cmd.",
 		v.Rule, strings.Join(v.Path, " → "))
 }
 

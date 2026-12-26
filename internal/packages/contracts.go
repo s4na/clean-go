@@ -32,7 +32,7 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 				seen[label] = true
 				for _, deny := range rules.DenyTypes {
 					if path == deny || strings.HasPrefix(path, deny+"/") {
-						add(expr.Pos(), "layers."+layer+".denyTypes["+deny+"]", label+" を境界で変換し、層内の型で受け渡してください。")
+						add(expr.Pos(), "layers."+layer+".denyTypes["+deny+"]", "convert "+label+" at the boundary and pass a layer-specific type")
 						break
 					}
 				}
@@ -45,7 +45,7 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 				}
 				path := owner.Pkg().Path()
 				if _, local := g.Layers[path]; local && path != pkg && !slices.Contains(rules.InterfaceProviders, path) {
-					add(expr.Pos(), "layers."+layer+".localInterfaces", path+"."+owner.Name()+" のうち必要なメソッドを "+pkg+" で定義してください。")
+					add(expr.Pos(), "layers."+layer+".localInterfaces", "define the methods you need from "+path+"."+owner.Name()+" in "+pkg)
 				}
 			})
 		}
