@@ -3,7 +3,6 @@ package packages
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/s4na/clean-go/internal/policy"
 )
@@ -17,10 +16,7 @@ func (g *Graph) featureViolations(c policy.Config, sources []string) []Violation
 	owner := make(map[string]string)
 	private := make(map[string]bool)
 	for _, pkg := range sources {
-		dir := strings.TrimPrefix(pkg, c.Module+"/")
-		if pkg == c.Module {
-			dir = "."
-		}
+		dir := packageDir(pkg, c.Module)
 		// Validation rejects overlapping roots, so there is at most one match.
 		for name, f := range c.Features {
 			if f.Owns(dir) {

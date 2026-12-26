@@ -27,8 +27,7 @@ func TestDepguardDirectoryBoundaries(t *testing.T) {
 		"infra":  {Dirs: []string{"infra"}},
 		"other":  {Dirs: []string{"domain2", "infra2"}, Allow: []string{"infra"}},
 	}}
-	root := t.TempDir()
-	for file, content := range map[string]string{
+	checkDepguard(t, c, map[string]string{
 		"go.mod":          "module example.org/app\n\ngo 1.27.0\n",
 		"root.go":         "package root\nimport _ \"example.org/app/infra\"\n",
 		"domain/a.go":     "package domain\nimport _ `example.org/app/infra/sub`\n",
@@ -38,7 +37,31 @@ func TestDepguardDirectoryBoundaries(t *testing.T) {
 		"infra/sub/a.go":  "package sub\n",
 		"infra2/a.go":     "package infra2\n",
 		"domain/ok.go":    "package domain\nimport _ \"example.org/app/infra2\"\n",
-	} {
+	}, "root.go:2:", "domain/a.go:2:", "domain/sub/a.go:2:")
+}
+
+func TestDepguardExactPackages(t *testing.T) {
+	c := policy.Config{Module: "example.org/app", Layers: map[string]policy.Layer{
+		"client":  {ExactDirs: []string{"."}, Allow: []string{"http"}},
+		"http":    {Dirs: []string{"api/http"}, Allow: []string{"library"}},
+		"api":     {ExactDirs: []string{"api"}, Allow: []string{"library"}, DenyExactPackages: []string{"example.org/app/lib"}},
+		"library": {Dirs: []string{"lib"}},
+	}}
+	checkDepguard(t, c, map[string]string{
+		"go.mod":           "module example.org/app\n\ngo 1.27.4\n",
+		"client.go":        "package client\nimport _ \"example.org/app/api\"\nimport _ \"example.org/app/api/http\"\n",
+		"api/a.go":         "package api\nimport _ \"example.org/app/lib\"\nimport _ \"example.org/app/lib/v3\"\n",
+		"api/b.go":         "package api\nimport _ `example.org/app/lib`\nimport _ `example.org/app/lib/v3`\n",
+		"api/http/http.go": "package http\nimport _ \"example.org/app/lib\"\n",
+		"lib/lib.go":       "package lib\n",
+		"lib/v3/lib.go":    "package lib\n",
+	}, "client.go:2:", "api/a.go:2:", "api/b.go:2:")
+}
+
+func checkDepguard(t *testing.T, c policy.Config, files map[string]string, locations ...string) {
+	t.Helper()
+	root := t.TempDir()
+	for file, content := range files {
 		p := filepath.Join(root, file)
 		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 			t.Fatal(err)
@@ -62,12 +85,12 @@ func TestDepguardDirectoryBoundaries(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Fatalf("expected violations: %v\n%s", err, out)
 	}
-	for _, want := range []string{"root.go:2:", "domain/a.go:2:", "domain/sub/a.go:2:"} {
+	for _, want := range locations {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("missing %s\n%s", want, out)
 		}
 	}
-	if strings.Count(string(out), "(depguard)") != 3 {
-		t.Fatalf("expected three violations\n%s", out)
+	if strings.Count(string(out), "(depguard)") != len(locations) {
+		t.Fatalf("expected %d violations\n%s", len(locations), out)
 	}
 }

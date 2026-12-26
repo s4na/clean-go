@@ -81,6 +81,19 @@ func shortest(mask int) string {
 		Layers:  map[string]string{"0": "source"},
 	}
 	c := policy.Config{Layers: map[string]policy.Layer{"source": {DenyPackages: []string{"3"}}}}
+	recursive := shortestResult(mask, g, c)
+	// Adding a leaf named "3/v3" cannot change any route to "3".
+	// The exact ban must agree with Lean even when the leaf is closer.
+	g.Imports["0"] = append(g.Imports["0"], "3/v3")
+	g.Imports["3/v3"] = nil
+	c.Layers["source"] = policy.Layer{DenyExactPackages: []string{"3"}}
+	if exact := shortestResult(mask, g, c); exact != recursive {
+		return fmt.Sprintf("denyPackages %q, denyExactPackages %q", recursive, exact)
+	}
+	return recursive
+}
+
+func shortestResult(mask int, g packages.Graph, c policy.Config) string {
 	violations := g.Violations(c)
 	if len(violations) == 0 {
 		return fmt.Sprintf("%d -1 -1", mask)

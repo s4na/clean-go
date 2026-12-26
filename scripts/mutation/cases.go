@@ -38,9 +38,19 @@ var cases = []mutation{
 		assertion: "disabled: default=standard",
 	},
 	{
-		id: "layer-prefix", file: "internal/packages/load.go", test: "TestLayerErrors",
-		before: `strings.HasPrefix(pkg, base+"/")`, after: `strings.HasPrefix(pkg, base)`,
-		assertion: "unexpected diagnostics:",
+		id: "layer-prefix", file: "internal/policy/config.go", test: "TestLayerDirectories",
+		before: `strings.HasPrefix(dir, root+"/")`, after: `strings.HasPrefix(dir, root)`,
+		assertion: `unexpected directory "models2"`,
+	},
+	{
+		id: "expand-exact-dir", file: "internal/policy/config.go", test: "TestLayerDirectories",
+		before: `slices.Contains(l.ExactDirs, dir)`, after: `inDirs(l.ExactDirs, dir)`,
+		assertion: `unexpected directory "api/store"`,
+	},
+	{
+		id: "expand-exact-ban", file: "internal/packages/paths.go", test: "TestExactPackagePaths",
+		before: `return pkg == target })`, after: `return pkg == target || strings.HasPrefix(pkg, target+"/") })`,
+		assertion: "unexpected exact package paths:",
 	},
 	{
 		id: "ignore-single-tag", file: "internal/packages/load.go", test: "TestLoadGraph",
@@ -71,6 +81,11 @@ var cases = []mutation{
 		id: "allow-children", file: "internal/lintconfig/depguard.go", test: "TestDepguardDirectoryBoundaries",
 		before: `denyImport(path.Join(c.Module, dir), dir != ".", desc)`, after: `denyImport(path.Join(c.Module, dir), false, desc)`,
 		assertion: "missing domain/a.go:2:",
+	},
+	{
+		id: "ban-versioned-imports", file: "internal/lintconfig/depguard.go", test: "TestDepguardExactPackages",
+		before: `denyImport(pkg, false, desc)`, after: `denyImport(pkg, true, desc)`,
+		assertion: "expected 3 violations",
 	},
 	{
 		id: "ignore-rand-v2", file: "internal/lintconfig/purity.go", test: "TestLayerSideEffects",
