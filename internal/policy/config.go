@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const Filename = ".clean-go.json"
@@ -34,6 +35,8 @@ type Layer struct {
 	ForbidGlobals      bool     `json:"forbidGlobals,omitempty"`
 	InterfaceProviders []string `json:"interfaceProviders,omitempty"`
 	DenyTypes          []string `json:"denyTypes,omitempty"`
+	DenyStructTags     []string `json:"denyStructTags,omitempty"`
+	NarrowInterfaces   bool     `json:"narrowInterfaces,omitempty"`
 	LocalInterfaces    bool     `json:"localInterfaces,omitempty"`
 	ConstructIn        []string `json:"constructIn,omitempty"`
 }
@@ -97,6 +100,13 @@ func Parse(data []byte, module string) (Config, error) {
 		for _, id := range layer.Forbid {
 			if !knownFunction(id) {
 				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (see docs/purity.md)", name, id)
+			}
+		}
+		for i, key := range layer.DenyStructTags {
+			// The same key syntax as reflect.StructTag.
+			invalid := key == "" || strings.ContainsAny(key, ` :"`) || strings.IndexFunc(key, unicode.IsControl) >= 0
+			if invalid || slices.Contains(layer.DenyStructTags[:i], key) {
+				return Config{}, fmt.Errorf("layers.%s.denyStructTags: expected a unique struct tag key, got %q", name, key)
 			}
 		}
 		if len(layer.InterfaceProviders) != 0 && !layer.LocalInterfaces {
@@ -195,10 +205,26 @@ func (c Config) AllowsImport(from, to string) bool {
 	return from == to || slices.Contains(c.Layers[from].Allow, to)
 }
 
-// NeedsTypes keeps the normal import-only path independent of the compiler.
+// ChecksTypes selects the layers whose own declarations need type information.
+// Construction checks also need to inspect callers in other layers.
+func (l Layer) ChecksTypes() bool {
+	return len(l.DenyTypes) > 0 || l.LocalInterfaces || l.NarrowInterfaces
+}
+
+// NeedsTypes keeps import and struct tag checks independent of the compiler.
 func (c Config) NeedsTypes() bool {
 	for _, layer := range c.Layers {
-		if len(layer.DenyTypes) > 0 || layer.LocalInterfaces || len(layer.ConstructIn) > 0 {
+		if layer.ChecksTypes() || len(layer.ConstructIn) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// NeedsTags requests the original files for struct tag checks.
+func (c Config) NeedsTags() bool {
+	for _, layer := range c.Layers {
+		if len(layer.DenyStructTags) != 0 {
 			return true
 		}
 	}

@@ -29,25 +29,19 @@ func (f Finding) String() string {
 
 // Read dependencies from this build's export files, including replaced
 // modules. No GOPATH lookups, downloads or guessed import aliases.
-func (g *Graph) inspect(c policy.Config, files map[string]listedPackage, env []string) error {
+func typeConfig(set *token.FileSet, files map[string]listedPackage, env []string) (*types.Config, error) {
 	cmd := exec.Command("go", "env", "GOARCH")
 	cmd.Env = env
 	arch, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("go env GOARCH: %w", err)
+		return nil, fmt.Errorf("go env GOARCH: %w", err)
 	}
 	sizes := types.SizesFor("gc", strings.TrimSpace(string(arch)))
 	if sizes == nil {
-		return fmt.Errorf("unsupported GOARCH %q", strings.TrimSpace(string(arch)))
+		return nil, fmt.Errorf("unsupported GOARCH %q", strings.TrimSpace(string(arch)))
 	}
-	construction := false
-	for _, layer := range c.Layers {
-		construction = construction || len(layer.ConstructIn) > 0
-	}
-	set := token.NewFileSet()
-	conf := types.Config{
-		Sizes:            sizes,
-		IgnoreFuncBodies: !construction,
+	return &types.Config{
+		Sizes: sizes,
 		Importer: importer.ForCompiler(set, "gc", func(name string) (io.ReadCloser, error) {
 			file := files[name].Export
 			if file == "" {
@@ -55,38 +49,66 @@ func (g *Graph) inspect(c policy.Config, files map[string]listedPackage, env []s
 			}
 			return os.Open(file)
 		}),
+	}, nil
+}
+
+func (g *Graph) inspect(c policy.Config, files map[string]listedPackage, env []string) error {
+	set := token.NewFileSet()
+	var conf *types.Config
+	if c.NeedsTypes() {
+		var err error
+		conf, err = typeConfig(set, files, env)
+		if err != nil {
+			return err
+		}
+	}
+	construction := false
+	for _, layer := range c.Layers {
+		construction = construction || len(layer.ConstructIn) > 0
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(g.Layers)) {
 		layer := g.Layers[pkg]
-		if !construction && len(c.Layers[layer].DenyTypes) == 0 && !c.Layers[layer].LocalInterfaces {
+		rules := c.Layers[layer]
+		checkTypes := construction || rules.ChecksTypes()
+		if !checkTypes && len(rules.DenyStructTags) == 0 {
 			continue
 		}
+		dir := packageDir(pkg, c.Module)
 		p := files[pkg]
-		var sources []*ast.File
-		for _, file := range p.CompiledGoFiles {
-			if !filepath.IsAbs(file) {
-				file = filepath.Join(p.Dir, file)
+		add := func(pos token.Pos, rule, detail string) {
+			// Baselines read physical lines. Only compiler-generated
+			// files outside this directory need cgo's line mappings.
+			at := set.PositionFor(pos, false)
+			if filepath.Dir(at.Filename) != p.Dir {
+				at = set.PositionFor(pos, true)
 			}
-			src, err := parser.ParseFile(set, file, nil, parser.SkipObjectResolution)
-			if err != nil {
-				return err
-			}
-			sources = append(sources, src)
+			at.Filename = filepath.ToSlash(filepath.Join(dir, filepath.Base(at.Filename)))
+			g.Findings = append(g.Findings, Finding{at, rule, detail})
+		}
+		sources, err := p.parseSources(set, layer, rules.DenyStructTags, checkTypes, add)
+		if err != nil {
+			return err
+		}
+		if !checkTypes {
+			continue
 		}
 		if len(sources) == 0 {
 			return fmt.Errorf("%s: no compiled Go files", pkg)
 		}
 		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}}
+		conf.IgnoreFuncBodies = !construction && !rules.NarrowInterfaces
+		if rules.NarrowInterfaces {
+			info.Defs = make(map[*ast.Ident]types.Object)
+			info.Selections = make(map[*ast.SelectorExpr]*types.Selection)
+		}
 		if _, err := conf.Check(pkg, set, sources, info); err != nil {
 			return fmt.Errorf("check types in %s: %w", pkg, err)
 		}
-		add := func(pos token.Pos, rule, detail string) {
-			at := set.PositionFor(pos, true)
-			at.Filename = filepath.ToSlash(filepath.Join(strings.TrimPrefix(strings.TrimPrefix(pkg, c.Module), "/"), filepath.Base(at.Filename)))
-			g.Findings = append(g.Findings, Finding{at, rule, detail})
-		}
 		for _, src := range sources {
 			g.inspectContracts(c, pkg, src, info, add)
+			if rules.NarrowInterfaces {
+				g.inspectNarrowInterfaces(layer, src, info, add)
+			}
 			if construction {
 				g.inspectConstruction(c, layer, src, info, add)
 			}
@@ -96,3 +118,46 @@ func (g *Graph) inspect(c policy.Config, files map[string]listedPackage, env []s
 }
 
 type report func(token.Pos, string, string)
+
+// parseSources reads original files for tags and compiler inputs for type
+// checks. They can differ for cgo. Reuse the tree when the two paths match.
+func (p listedPackage) parseSources(set *token.FileSet, layer string, keys []string, checkTypes bool, add report) ([]*ast.File, error) {
+	var parsed map[string]*ast.File
+	if checkTypes && len(keys) != 0 {
+		parsed = make(map[string]*ast.File)
+	}
+	read := func(name string) (*ast.File, error) {
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(p.Dir, name)
+		}
+		if file := parsed[name]; file != nil {
+			return file, nil
+		}
+		file, err := parser.ParseFile(set, name, nil, parser.SkipObjectResolution)
+		if parsed != nil {
+			parsed[name] = file
+		}
+		return file, err
+	}
+	if len(keys) != 0 {
+		for _, name := range slices.Concat(p.GoFiles, p.CgoFiles) {
+			src, err := read(name)
+			if err != nil {
+				return nil, err
+			}
+			inspectStructTags(layer, keys, src, add)
+		}
+	}
+	if !checkTypes {
+		return nil, nil
+	}
+	var sources []*ast.File
+	for _, name := range p.CompiledGoFiles {
+		src, err := read(name)
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, src)
+	}
+	return sources, nil
+}

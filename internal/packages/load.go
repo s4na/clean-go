@@ -34,11 +34,15 @@ type Graph struct {
 func Load(c policy.Config, env []string) (*Graph, error) {
 	args := []string{"list", "-deps"}
 	fields := "ImportPath,Imports,Module,GoFiles,CgoFiles"
+	needsTypes, needsTags := c.NeedsTypes(), c.NeedsTags()
 	var files map[string]listedPackage
-	if c.NeedsTypes() {
-		fields += ",Dir,Export,CompiledGoFiles"
-		args = append(args, "-compiled", "-export")
+	if needsTypes || needsTags {
+		fields += ",Dir"
 		files = make(map[string]listedPackage)
+	}
+	if needsTypes {
+		fields += ",Export,CompiledGoFiles"
+		args = append(args, "-compiled", "-export")
 	}
 	args = append(args, "-json="+fields)
 	if len(c.BuildTags) != 0 {
@@ -68,14 +72,15 @@ func Load(c policy.Config, env []string) (*Graph, error) {
 		if len(p.GoFiles)+len(p.CgoFiles) == 0 {
 			continue
 		}
-		if files != nil {
-			files[p.ImportPath] = p
-		}
 		slices.Sort(p.Imports)
 		g.Imports[p.ImportPath] = p.Imports
 		// Module membership includes explicitly imported packages under
 		// testdata, but excludes nested modules sharing our path prefix.
-		if p.Module.Main && p.Module.Path == c.Module {
+		local := p.Module.Main && p.Module.Path == c.Module
+		if needsTypes || (local && needsTags) {
+			files[p.ImportPath] = p
+		}
+		if local {
 			g.Layers[p.ImportPath] = ""
 		}
 	}
