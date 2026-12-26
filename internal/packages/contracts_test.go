@@ -206,3 +206,42 @@ func Local() { _ = struct{ value sql.NullString }{} }
 		t.Fatalf("expected only fields declared in contracts, got %v", g.Findings)
 	}
 }
+
+func TestCallbackInputs(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"model/port.go": `package model
+type Port interface { Save() error }
+type Handler func(Port)
+`,
+		"app/api.go": `package app
+import "example.org/shop/model"
+type Input struct { Handle func(model.Port) }
+func Use(func(model.Port)) {}
+func Nested(func(func([]model.Port))) {}
+func Method(interface{ Accept(model.Port) }) {}
+func Named(model.Handler) {}
+type Parenthesized (func(model.Port))
+func Factory(func() model.Port) {}
+func Build(interface{ Make() model.Port }) {}
+type Recursive func(Recursive)
+func Repeat(Recursive) {}
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app":   {Dirs: []string{"app"}, Allow: []string{"model"}, LocalInterfaces: true},
+		"model": {Dirs: []string{"model"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 6 {
+		t.Fatalf("expected six callback inputs, got %v", g.Findings)
+	}
+	for i, f := range g.Findings {
+		if f.At.Line != i+3 || f.Rule != "layers.app.localInterfaces" || !strings.Contains(f.Detail, module+"/model.Port") {
+			t.Errorf("unexpected %v", f)
+		}
+	}
+}

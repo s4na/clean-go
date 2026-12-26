@@ -73,7 +73,7 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 					continue
 				}
 				fields(t.TypeParams, false)
-				switch x := t.Type.(type) {
+				switch x := ast.Unparen(t.Type).(type) {
 				case *ast.StructType:
 					fields(x.Fields, true)
 				case *ast.InterfaceType:
@@ -113,7 +113,16 @@ func checkOwner(t types.Type, seen map[types.Type]bool, report func(*types.TypeN
 		default:
 			visit(x.Underlying())
 		}
+	case *types.Signature:
+		// Only callback inputs are consumed. A factory returning an
+		// interface does not accept that interface as a dependency.
+		for i := 0; i < x.Params().Len(); i++ {
+			visit(x.Params().At(i).Type())
+		}
 	case *types.Interface:
+		for method := range x.ExplicitMethods() {
+			visit(method.Type())
+		}
 		for embedded := range x.EmbeddedTypes() {
 			visit(embedded)
 		}
