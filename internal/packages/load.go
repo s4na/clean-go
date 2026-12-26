@@ -1,0 +1,112 @@
+// Package packages loads the Go import graph and assigns layers to local packages.
+package packages
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os/exec"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/s4na/clean-go/internal/policy"
+)
+
+type Graph struct {
+	Imports map[string][]string // Sorted direct imports, including external dependencies.
+	Layers  map[string]string   // Only packages in the target module.
+}
+
+// Load uses the same build tags and environment as the lint run.
+func Load(c policy.Config, env []string) (*Graph, error) {
+	args := []string{"list", "-deps", "-json=ImportPath,Imports,Module,GoFiles,CgoFiles"}
+	if len(c.BuildTags) != 0 {
+		args = append(args, "-tags="+strings.Join(c.BuildTags, ","))
+	}
+	cmd := exec.Command("go", append(args, "./...")...)
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && len(exit.Stderr) != 0 {
+			return nil, fmt.Errorf("go list: %s", strings.TrimSpace(string(exit.Stderr)))
+		}
+		return nil, fmt.Errorf("go list: %w", err)
+	}
+
+	g := &Graph{Imports: make(map[string][]string), Layers: make(map[string]string)}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var p struct {
+			ImportPath                 string
+			Imports, GoFiles, CgoFiles []string
+			Module                     struct {
+				Path string
+				Main bool
+			}
+		}
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("decode go list output: %w", err)
+		}
+		// ./... may list packages consisting entirely of test files.
+		if len(p.GoFiles)+len(p.CgoFiles) == 0 {
+			continue
+		}
+		slices.Sort(p.Imports)
+		g.Imports[p.ImportPath] = p.Imports
+		// Module membership includes explicitly imported packages under
+		// testdata, but excludes nested modules sharing our path prefix.
+		if p.Module.Main && p.Module.Path == c.Module {
+			g.Layers[p.ImportPath] = ""
+		}
+	}
+	if len(g.Layers) == 0 {
+		return nil, errors.New("go list: no non-test packages in this module; check build tags and platform")
+	}
+	// go list can succeed if a package imports a test-only directory.
+	// The cgo pseudo-package C is the only import with no package to load.
+	for _, pkg := range slices.Sorted(maps.Keys(g.Imports)) {
+		for _, dep := range g.Imports[pkg] {
+			if _, ok := g.Imports[dep]; !ok && dep != "C" {
+				return nil, fmt.Errorf("go list: %s imports %s without buildable Go files", pkg, dep)
+			}
+		}
+	}
+
+	if err := g.assignLayers(c); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+func (g *Graph) assignLayers(c policy.Config) error {
+	names := slices.Sorted(maps.Keys(c.Layers))
+	var issues []error
+	for _, pkg := range slices.Sorted(maps.Keys(g.Layers)) {
+		var matches []string
+		for _, name := range names {
+			for _, dir := range c.Layers[name].Dirs {
+				base := path.Join(c.Module, dir)
+				if pkg == base || (dir != "." && strings.HasPrefix(pkg, base+"/")) {
+					matches = append(matches, name)
+					break
+				}
+			}
+		}
+		switch len(matches) {
+		case 0:
+			issues = append(issues, fmt.Errorf("%s: no matching layer; add its directory to layers in %s", pkg, policy.Filename))
+		case 1:
+			g.Layers[pkg] = matches[0]
+		default:
+			issues = append(issues, fmt.Errorf("%s: multiple matching layers (%s); check dirs in %s", pkg, strings.Join(matches, ", "), policy.Filename))
+		}
+	}
+	return errors.Join(issues...)
+}

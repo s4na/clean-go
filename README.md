@@ -26,9 +26,26 @@ rm internal/domain/probe.go
 対象の `go.mod` があるディレクトリで `clean-go init` を実行します。既存の `.clean-go.json` は上書きしません。
 `layers` の各層に、モジュールからの相対パスを `dirs`、直接 import できる別の層の名前を `allow` に指定します。各ディレクトリは子孫を含み、`.` だけは直下のファイルに限ります。同じ層の中では自由に import できます。
 
-初期値は [実装計画の表](PLAN.md) を参照してください。`denyLayers` は禁止経路の指定で、間接依存の検査は今後追加します。
+初期値は [実装計画の表](PLAN.md) を参照してください。`check` は各パッケージが一つの層にだけ属するかを確かめます。未分類や複数の層に一致するパッケージがあれば、そのパスを報告します。
+
+`denyLayers` には、他の層を経由しても到達してはいけない層を指定します。例えば次の設定では `domain → shared → infra` が許可と禁止の両方に当てはまります。該当する import がない段階でも、`clean-go config` と `clean-go check` が矛盾を報告します。
+
+```json
+{
+  "module": "example.com/shop",
+  "layers": {
+    "domain": {"dirs": ["domain"], "allow": ["shared"], "denyLayers": ["infra"]},
+    "shared": {"dirs": ["shared"], "allow": ["infra"]},
+    "infra": {"dirs": ["infra"], "allow": []}
+  }
+}
+```
+
+例えば shared の `allow` を空にすると、矛盾がなくなります。異なる層をまたいで許可が循環する場合も、該当する経路が表示されます。
 
 実行環境の `GOOS`、`GOARCH` と `GOFLAGS` のビルドタグを引き継ぎます。例えば `GOFLAGS=-tags=production clean-go check` で本番用のファイルを含めて検査できます。`.clean-go.json` の `buildTags` にタグを指定すると、そちらを優先します。
+
+対象は現在のモジュールの `./...` とそこから import されるパッケージです。`go.work` は使いません。他のモジュールは層に割り当てません。設計の検査にはビルド対象の生成コードを含め、`_test.go` は除きます。対象が空の場合や読み込みに失敗した場合はエラーになります。
 
 ## lint の設定
 

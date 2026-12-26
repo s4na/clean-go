@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/s4na/clean-go/internal/lintconfig"
+	"github.com/s4na/clean-go/internal/packages"
 	"github.com/s4na/clean-go/internal/policy"
 )
 
@@ -43,6 +44,9 @@ func check(c policy.Config, generated lintconfig.Output, project string) (int, e
 	env, err := moduleEnv(tmp)
 	if err != nil {
 		return 0, err
+	}
+	if _, err := packages.Load(c, env); err != nil {
+		return 0, errors.New(strings.ReplaceAll(err.Error(), tmp, "<clean-go>"))
 	}
 	if project != "" && !generated.HasRules {
 		return lint(project, env, tmp, c.BuildTags)
