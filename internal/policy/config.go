@@ -85,5 +85,5 @@ func Parse(data []byte, module string) (Config, error) {
 			}
 		}
 	}
-	return c, nil
+	return c, c.ValidateDesign()
 }
