@@ -1,32 +1,34 @@
-# clean-go への要望
+# Requirements for clean-go
 
-Go でクリーンアーキテクチャを採用したとき、設計ルールに違反する変更をマージ前に見つけたい。初期設定から日々の検査までを一つの OSS に任せたい。
+[日本語](REQUEST.ja.md)
 
-- **プロジェクトに合わせて一度だけ設定したい**
-  - 各ディレクトリがどの層に属し、どの層に依存できるかを指定したい。
-    - 標準的な構成なら、初期設定をそのまま使いたい。
-    - 既存のプロジェクトでは、ディレクトリ名や配置を変えずに導入したい。
-  - golangci-lint を前提に、設計ルールから必要な設定を自動生成してほしい。
-    - 同じルールを二つの設定ファイルに書いたり、変更のたびに両方を直したりせずに済むようにしたい。
-    - 既存の lint 設定を残し、通常の lint と設計の検査を一つのコマンドで実行したい。
-- **直接の import だけでは見えない違反も見つけたい**
-  - domain から DB への依存を禁止したら、共通パッケージを経由する場合も検出してほしい。
-    - 違反したルールと、`domain → shared → database/sql` のような最短の経路を表示してほしい。
-  - 依存関係を逆転させた実装は、誤って違反にしないでほしい。
-    - usecase が定義した interface を infra が実装する場合、実行時に DB が呼ばれても、usecase から infra への import には当たらない。
-  - 新しいパッケージがどの層にも属さない場合や、複数の層に当てはまる場合は、そのパスを知りたい。
-- **設計ルール自体に矛盾がないか、コードを書く前に確かめたい**
-  - 層の間で許可した依存を組み合わせても、禁止した層に到達できないことを形式的に検証したい。
-    - 例えば domain から infra への経路を禁止しているとする。
-    - `domain → shared` と `shared → infra` の両方を許可した時点で、実装にその経路がなくても、矛盾の原因となる `domain → shared → infra` を示してほしい。
-  - 検査で保証できる範囲と、ビジネスロジックの置き場所など人が判断する範囲を区別したい。
-- **手元と CI で同じ判定を再現したい**
-  - コード、設定、ツールのバージョン、ビルド条件が同じなら、LLM や外部サービスに頼らず、毎回同じ違反を同じ順序で報告してほしい。
-  - 違反があれば CI を失敗させたい。設定ミスやツールの起動失敗で検査できなかった場合も、成功扱いにしないでほしい。
-  - 検査中にソースコードや既存設定を書き換えないでほしい。
-- **安心して継続利用できる依存関係に絞りたい**
-  - 初版は Go と golangci-lint だけで使いたい。追加のリンターや証明支援ツールの導入は避けたい。
-  - 外部の OSS が必要になった場合は、選んだ理由と利用実績を確認したい。
-    - GitHub のスター数、採用事例、更新状況、保守体制を確認し、利用や保守の実績が乏しいものには依存しないでほしい。
+As a Go developer using Clean Architecture, I want to catch design violations before merging a change. I want one open source tool to handle initial setup and day-to-day checks.
 
-実装の進捗は [PLAN.md](PLAN.md)、開発時の作業方針は [AGENTS.md](AGENTS.md) にまとめている。
+- **Configure each project once**
+  - Specify the layer each directory belongs to and the layers it can depend on.
+    - Use the defaults for a conventional project layout.
+    - Adopt the tool in existing projects without renaming or moving directories.
+  - Generate the necessary golangci-lint configuration from the design rules.
+    - Keep a single definition of each rule so changes only need to be made in one place.
+    - Preserve existing lint settings and run ordinary lint checks and design checks with a single command.
+- **Catch violations that direct imports alone cannot reveal**
+  - If domain must not depend on a database, detect dependencies through shared packages too.
+    - Show the violated rule and a shortest path such as `domain → shared → database/sql`.
+  - Allow dependency inversion without false positives.
+    - When usecase defines an interface and infra implements it, calling a database at runtime does not imply that usecase imports infra.
+  - Show the path of any new package that matches zero or multiple layers.
+- **Check the design for contradictions before writing code**
+  - Formally verify that combining permitted dependencies between layers cannot yield a path to a forbidden layer.
+    - For example, suppose the design forbids paths from domain to infra.
+    - As soon as the design allows both `domain → shared` and `shared → infra`, show the contradictory path `domain → shared → infra` even if the code does not yet contain it.
+  - Explain which properties the tool can guarantee and which decisions, such as where business logic belongs, require human judgment.
+- **Reproduce results locally and in CI**
+  - Given identical code, configuration, tool versions, and build conditions, report the same violations in the same order without relying on an LLM or external services.
+  - Fail CI when violations occur. Also report failure when misconfiguration or a tool startup error prevents the checks from running.
+  - Leave source files and existing configuration untouched during checks.
+- **Limit dependencies to tools we can rely on over time**
+  - Require only Go and golangci-lint for the first release. Keep additional linters and proof assistants optional.
+  - If an external open source dependency becomes necessary, explain the choice and provide evidence of adoption.
+    - Check GitHub stars, real-world usage, recent updates, and maintenance arrangements. Avoid dependencies with little evidence of adoption or maintenance.
+
+See [PLAN.md](PLAN.md) for implementation progress and [AGENTS.md](AGENTS.md) for contribution guidelines.

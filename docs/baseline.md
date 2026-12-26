@@ -1,10 +1,12 @@
-# 既存の違反を減らしながら新しい違反を検出する
+# Catch new violations while fixing existing ones
 
-リポジトリに既に多くの違反がある場合、導入時の検査結果をベースラインとして保存できます。通常の `clean-go check` では引き続き全件を確認できます。
+[日本語](baseline.ja.md)
 
-## 最初の登録
+If your project already has many violations, save the initial findings as a baseline. Running `clean-go check` without a baseline still shows all findings.
 
-変更を始める前のブランチで `clean-go check` を実行し、チームで既存の違反を確認します。設定とビルド条件を決めたら、次のように保存します。以下の例では、検査に失敗したときに既存ファイルを空にしないよう、一時ファイルを使います。
+## Create a baseline
+
+Run `clean-go check` on your base branch before making changes. Review the existing findings with your team and agree on the configuration and build settings. Use a temporary file so a failed check leaves any existing baseline intact.
 
 ```sh
 tmp=$(mktemp) &&
@@ -13,23 +15,25 @@ tmp=$(mktemp) &&
 clean-go check --baseline .clean-go-baseline.json
 ```
 
-検査結果を記録したファイルを設定と一緒にコミットします。CI では比較だけを行います。PR の変更を含む状態で毎回ベースラインを作り直すと、新しい違反まで登録されます。
+Commit the baseline along with your configuration. In CI, run only the comparison. Regenerating the baseline on every pull request would record new violations as known issues.
 
-## 結果の見方
+## Read the results
 
-例えば次の結果なら、新しく1件増え、以前の3件のうち1件が解消しています。
+In this example, one finding is new and one of the three previous findings has been resolved.
 
 ```text
 baseline: 1 new, 2 known, 1 resolved
 ```
 
-- 新しい指摘だけを表示します。1件でもあれば終了コードは 1、なければ 0 です。解消した指摘は失敗になりません。
-- 検査を実行できないときや、形式の不正なファイル、別モジュールのファイルを渡したときは終了コード 2 です。未分類のパッケージ、矛盾した設計、ツールの失敗、型検査エラーを既存の違反として登録できません。
-- `clean-go baseline` は検査を完了すると、違反があっても終了コード 0 で JSON を標準出力に書きます。ファイルは自動更新しません。
+- `clean-go check --baseline` prints only new findings. It exits with status 1 if there are any and 0 otherwise. Resolved findings never cause the check to fail.
+- The command exits with status 2 if it cannot complete the check, the baseline is malformed, or the baseline belongs to another module. You cannot add unclassified packages, conflicting rules, tool failures, or type errors to a baseline.
+- After a successful check, `clean-go baseline` writes JSON to standard output and exits with status 0, even if it finds violations. It never updates the file automatically.
 
-## 修正後に更新する
+## Update the baseline after fixes
 
-新しい違反がないことを比較で確かめたうえで、解消した項目を取り除きます。登録したままにすると、同じ違反を再び持ち込んでも検出できません。CI と同じ OS、ビルドタグ、Go と golangci-lint のバージョンを使ってください。
+First confirm that there are no new findings. Then remove resolved entries so the check can catch those violations if they recur. Use the same OS, build tags, Go version, and golangci-lint version as CI.
+
+When matching file diagnostics against the baseline, clean-go compares the messages as well as the code. If a tool update changes the wording or switches messages to English, existing violations may appear as new. Before replacing the baseline, compare the results from both tool versions on the same code.
 
 ```sh
 clean-go check --baseline .clean-go-baseline.json &&
@@ -39,9 +43,11 @@ clean-go check --baseline .clean-go-baseline.json &&
 git diff -- .clean-go-baseline.json
 ```
 
-## 同じ指摘とみなす条件
+## How clean-go matches findings
 
-- 経路の違反では、ルールと依存経路全体を比較します。経由するパッケージが変わると新しい指摘です。
-- ファイル上の指摘では、ルール、相対パス、診断文、該当行、関数内なら関数名とレシーバーの型を使います。行番号や行頭・行末の空白は含めません。移動や改名、ツールが診断文に含めた行番号の変化などで、新しい指摘になることがあります。
-- 同じ指摘が複数あれば、登録件数を超えた分を表示します。同じ関数内で全く同じ行に由来する違反を一つ消し、別の場所に一つ追加した場合など、件数も比較対象も同じなら区別できません。
-- ファイルには形式のバージョン、モジュール名、指摘ごとの SHA-256 と件数を保存します。元の行や診断文は保存しません。比較時と生成時は lint の件数制限や差分指定を外し、設計の検査、プロジェクトの lint、任意のスタイル検査の指摘を集計します。複数の検査による指摘はそれぞれ数えます。
+- For dependency violations, clean-go compares the rule and the entire dependency path. A change in an intermediate package produces a new finding.
+- For file diagnostics, it uses the rule, relative path, message, and source line. Inside a function or method, it also includes the function name and any receiver type. It ignores the line number and leading and trailing whitespace. Moving or renaming code can produce a new finding. So can a change to a line number embedded in the message itself.
+- When multiple findings match, clean-go reports the number in excess of the baseline count. It cannot distinguish two sets of findings with identical details and counts. For example, you could remove a violation and add an identical line elsewhere in the same function.
+- The file stores the format version, module name, and a SHA-256 digest and count for each distinct finding. The original source lines and messages stay out of the file. Both comparison and generation disable lint issue limits and diff filters. They count findings from architectural checks, project lint, and optional style checks separately, even when several checks flag the same code.
+
+[All guides](README.md)

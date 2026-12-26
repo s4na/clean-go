@@ -1,14 +1,16 @@
-# 在庫確認のサンプルで設計ルールを試す
+# Try the architecture rules on an inventory service
 
-[サンプル](../testdata/shop) では HTTP リクエストから在庫を確認します。DB を呼び出す流れと Go の import の向きが異なる点に注目してください。
+[日本語](shop.ja.md)
 
-- [availability](../testdata/shop/internal/usecase/availability/catalog.go) が在庫数の取得に必要な `Inventory` を定義し、[stock](../testdata/shop/internal/domain/stock/stock.go) に在庫の有無を判断させます。
-- [stockmem](../testdata/shop/internal/adapter/outbound/stockmem/inventory.go) と [stocksql](../testdata/shop/internal/adapter/outbound/stocksql/inventory.go) はそれぞれメモリと SQL から在庫数を取得する実装です。availability はどちらも import しません。
-- [cmd/shop](../testdata/shop/cmd/shop/main.go) が stockmem の実装を生成し、[stockhttp](../testdata/shop/internal/adapter/inbound/stockhttp/handler.go) のハンドラーを登録します。
+The [shop example](../testdata/shop) checks stock in response to an HTTP request. Notice how the direction of the runtime call to storage differs from the direction of the Go imports.
 
-## 準備
+- [availability](../testdata/shop/internal/usecase/availability/catalog.go) defines the `Inventory` interface for looking up quantities and asks [stock](../testdata/shop/internal/domain/stock/stock.go) to decide whether an item is in stock.
+- [stockmem](../testdata/shop/internal/adapter/outbound/stockmem/inventory.go) and [stocksql](../testdata/shop/internal/adapter/outbound/stocksql/inventory.go) retrieve quantities from memory and SQL, respectively. The availability package imports neither implementation.
+- [cmd/shop](../testdata/shop/cmd/shop/main.go) creates the stockmem implementation and registers the [stockhttp](../testdata/shop/internal/adapter/inbound/stockhttp/handler.go) handler.
 
-[インストール手順](../README.md#インストール)に従い、リポジトリのルートでサンプルを一時ディレクトリにコピーします。DB の起動は不要です。
+## Set up the example
+
+Follow the [installation instructions](getting-started.md#installation). From the repository root, copy the example to a temporary directory. You can run it without a database.
 
 ```sh
 tmp=$(mktemp -d)
@@ -16,7 +18,7 @@ cp -R testdata/shop "$tmp/shop"
 cd "$tmp/shop"
 ```
 
-次の内容をコピー先の `.clean-go.json` として保存します。
+In the copy, save the following configuration as `.clean-go.json`.
 
 ```json
 {
@@ -56,11 +58,11 @@ cd "$tmp/shop"
 }
 ```
 
-この例では在庫機能の外から使えるのは availability だけです。通常の層の制限で outbound から domain への依存が許されていても、在庫機能の非公開パッケージに直接依存すると `features.inventory.public` が指摘します。
+Only availability is public outside the inventory feature. Even though the layer rules allow outbound to depend on domain, importing a private inventory package directly from outside the feature triggers `features.inventory.public`.
 
-## 時計を使うコードを追加する
+## Introduce a clock dependency
 
-最初に、サンプルが検査を通ることを確認します。次に domain に現在時刻を取得する関数を追加します。
+First verify that the example passes and save the baseline. Then add a function in the domain layer that reads the current time.
 
 ```sh
 clean-go check
@@ -69,7 +71,7 @@ printf 'package stock\n\nimport "time"\n\nfunc Now() time.Time { return time.Now
 clean-go check --baseline "$tmp/baseline.json"
 ```
 
-最後のコマンドは `clock.go` の5行目の `time.Now` を指摘し、`1 new, 0 known, 0 resolved` と表示して終了コード 1 を返します。例えば、期限の判定が目的なら現在時刻を引数に取ります。
+The last command flags `time.Now` on line 5 of `clock.go`, reports `1 new, 0 known, 0 resolved`, and exits with status 1. If the goal is to check a deadline, pass the current time as an argument.
 
 ```sh
 printf 'package stock\n\nimport "time"\n\nfunc Expired(deadline, now time.Time) bool { return !now.Before(deadline) }\n' > internal/domain/stock/clock.go
@@ -77,19 +79,21 @@ clean-go check --baseline "$tmp/baseline.json"
 clean-go check
 ```
 
-これで両方の検査が通ります。テストから期限の直前や期限と同じ時刻を渡せるようになります。
+Both checks now pass. Tests can supply a time just before the deadline or exactly at the deadline.
 
-## HTTP で試す
+## Try the HTTP endpoint
 
-コピー先で `go test ./...` を実行すると、在庫あり、在庫なし、未登録、取得失敗の各応答を確認できます。`go run ./cmd/shop` でローカルのサーバーが起動します。別のターミナルで次のコマンドを実行してください。
+Run `go test ./...` in the copy to check the responses for an item in stock, an item out of stock, an unknown item, and a failed lookup. Start the local server with `go run ./cmd/shop`. In a separate terminal, run the following commands.
 
 ```sh
 curl -I http://127.0.0.1:8080/stock/tea
 curl -I http://127.0.0.1:8080/stock/coffee
 ```
 
-在庫のある tea は 204、在庫のない coffee は 404 です。確認後は起動したターミナルで Ctrl+C を押して終了します。SQL の実装は差し替え例です。実際に接続する場合は、利用する DB に対応したドライバーと接続先、テーブルを用意し、SQL のプレースホルダーをドライバーに合わせてください。
+The service returns 204 for tea, which is in stock, and 404 for coffee, which is out of stock. Press Ctrl+C in the server terminal when you're done. The SQL implementation illustrates how to swap out the storage backend. To use a real database, supply its driver, connection details, and table, and adapt the query placeholders to the driver.
 
-## 自分のプロジェクトに適用する
+## Apply the rules to your project
 
-設定を移すときは `module` とディレクトリを合わせ、どの機能に公開 API が必要かを決めます。既にある違反は[ベースライン](baseline.md)で管理できます。型と実装の境界を段階的に修正する例は[型の検査](contracts.md)、設計意図を踏まえて判断する観点は[Google Go Style の活用例](google-go.md)を参照してください。
+Adjust `module` and the directories to match your project. Decide which features need a public API. Use a [baseline](baseline.md) to track existing violations. For a gradual migration, see [type and dependency checks](contracts.md). For review questions that depend on design intent, see [Google Go Style](google-go.md).
+
+[All guides](README.md)

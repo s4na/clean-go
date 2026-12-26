@@ -1,36 +1,38 @@
-# テストが判定ミスを検出できるか確かめる
+# Check whether tests catch faulty decisions
 
-clean-go の判定を一つずつ変え、対応するテストが意図した理由で失敗するかを調べます。たとえば `package-prefix` は、禁止した `net/http` と名前が似た `net/http2` まで禁止してしまう変更です。
+[日本語](README.ja.md)
 
-## 実行方法
+The mutation runner changes one clean-go decision at a time and checks that the corresponding test fails for the expected reason. For example, `package-prefix` changes a rule that forbids `net/http` so that it also rejects the similarly named `net/http2` package.
 
-[導入手順](../../README.md#インストール) に記載した Go と golangci-lint を用意し、リポジトリのルートで実行します。変異を加える検証はローカルで任意に行います。通常の `go test ./...` と CI では、ツール自体の単体テストだけが動きます。
+## Run the checks
+
+Install Go and golangci-lint as described in the [installation guide](../../docs/getting-started.md#installation). Run the commands below from the repository root. Mutation testing is an optional local check. The regular `go test ./...` and CI runs cover only the runner's own unit tests.
 
 ```sh
-# 変異の ID、対象ファイル、テスト名を確認する
+# List mutation IDs, target files, and tests
 go run ./scripts/mutation -list
 
-# 間接依存の見落としとパッケージ名の取り違えだけを試す
+# Test only indirect dependencies and package name matching
 go run ./scripts/mutation direct-only package-prefix
 
-# 登録した変異をすべて試す
+# Run all registered mutations
 go run ./scripts/mutation
 ```
 
-## 結果の読み方
+## Read the results
 
-まず対象テストが元のコードで通ることを確認します。次に一時ファイルと `go test -overlay` を使って変異を一つずつ適用します。作業ツリーのソースは書き換えません。
+The runner first verifies that each target test passes on the original code. It then applies one mutation at a time using temporary files and `go test -overlay`. Source files in the working tree stay unchanged.
 
-- `KILLED` は、指定したテストが失敗し、期待したエラーメッセージを確認できたことを表します。
-- `SURVIVED` は、変更後もテストが通ったことを表します。テストで見落とした条件と、変更が実際に判定を変えるかを調べてください。
-- 元のテストの失敗、対象の未実行、ビルド失敗、パニック、タイムアウト、想定外のエラーでは検証を中断します。テストの制限時間は1回につき1分、ビルドを含めて90秒です。
+- `KILLED` means the specified test failed with the expected error message.
+- `SURVIVED` means the test still passed. Check whether the test missed a condition and whether the mutation actually changes the outcome.
+- The runner stops if a test fails on the original code, a target test never runs, the build fails, a panic or timeout occurs, or the test reports an unexpected error. Each test run has a one-minute timeout and a 90-second limit including the build.
 
-選択した変異をすべて検出した場合だけ、検証の終了コードが 0 になります。検出率の分母は選んだ変異の件数です。未登録の不具合に対する検出力は測れません。
+The command exits with status 0 only if the tests catch every selected mutation. The detection rate covers just the selected mutations. It cannot tell you how well the tests would catch faults outside that set.
 
-## 変異の追加
+## Add a mutation
 
-[cases.go](cases.go) に項目を追加し、新しい ID を指定して実行します。
+Add an entry to [cases.go](cases.go), then run the command with the new ID.
 
-- `id` は一意の名前、`file` はルートからの相対パス、`test` は同じパッケージのトップレベルのテスト名です。
-- `before` はファイル内で1か所だけに一致する文字列、`after` は変更後の文字列です。該当箇所がゼロまたは複数なら検証を中断します。
-- `assertion` は期待した失敗に固有のメッセージの一部です。Go 1.27 の `go test -json` が `t.Error` や `t.Fatal` に付ける `OutputType: "error"` を確認します。通常のログや別のテストの出力は検出に含めません。
+- `id` is a unique name, `file` is a path relative to the repository root, and `test` names a top-level test in the same package.
+- `before` is the text to replace and `after` is its replacement. The runner stops if the original text matches zero or multiple locations in the file.
+- `assertion` is a distinctive part of the expected failure message. With Go 1.27, `go test -json` marks output from `t.Error` and `t.Fatal` with `OutputType: "error"`. The runner ignores ordinary logs and output from other tests when deciding whether the mutation was caught.

@@ -1,10 +1,12 @@
-# 機能ごとに公開パッケージを決める
+# Choose which packages a feature exposes
 
-注文と請求のコードが同じ層にあっても、請求から注文の内部実装を直接 import できないようにします。注文の公開パッケージを通せば、請求側は注文の実装が変わっても同じ API を使えます。
+[日本語](features.ja.md)
 
-## 設定例
+Billing and orders may share a layer, but billing should go through the public orders API. Restrict direct imports of the orders implementation so billing can keep using the same API when the implementation changes.
 
-`example.com/shop` の `.clean-go.json` を次のように設定します。ここでは機能ごとのディレクトリが domain と usecase の両方にあります。
+## Example configuration
+
+Save this configuration as `.clean-go.json` in `example.com/shop`. Each feature has directories in both the domain and usecase layers.
 
 ```json
 {
@@ -27,22 +29,24 @@
 }
 ```
 
-`clean-go check` では、次のように直接 import を判定します。表ではモジュール名を省略しています。
+The following table shows how `clean-go check` evaluates direct imports. Paths omit the module name.
 
-| 呼び出し元 | import 先 | 判定と理由 |
+| Importer | Imported package | Result |
 | --- | --- | --- |
-| `internal/usecase/billing` | `internal/usecase/orders/api` | 許可。注文の公開 API を使う |
-| `internal/usecase/billing` | `internal/usecase/orders/api/detail` | 違反。公開パッケージの子は非公開 |
-| `internal/usecase/orders/api` | `internal/domain/orders` | 許可。同じ機能で、層のルールにも従っている |
-| `internal/domain/billing` | `internal/usecase/orders/api` | 違反。domain から usecase への依存は禁止 |
-| `cmd` | `internal/domain/orders` | 違反。機能の外から内部実装を直接参照している |
+| `internal/usecase/billing` | `internal/usecase/orders/api` | Allowed. Billing uses the public orders API. |
+| `internal/usecase/billing` | `internal/usecase/orders/api/detail` | Violation. The child of a public package remains private. |
+| `internal/usecase/orders/api` | `internal/domain/orders` | Allowed. Both packages belong to orders and the layer rules permit the import. |
+| `internal/domain/billing` | `internal/usecase/orders/api` | Violation. The domain layer cannot depend on usecase. |
+| `cmd` | `internal/domain/orders` | Violation. A package outside orders imports its private implementation directly. |
 
-## 既存のプロジェクトに加える
+## Add feature boundaries to an existing project
 
-1. まず、保護したい機能のディレクトリを `features.<機能名>.dirs` に並べます。すべて `go.mod` からの相対パスで、子孫を含みます。`.` だけはルート直下のパッケージを指します。指定の重複や親子関係は同じ機能内でもエラーになります。
-2. 他の機能や `cmd` に使わせるパッケージだけを `public` に書きます。こちらも `go.mod` からの相対パスです。`dirs` の範囲内で、指定したパッケージだけを公開します。`public` を省略するとすべて非公開になります。
-3. `clean-go check` を実行します。`features.orders.public` の違反が出たら、表示された経路の import 先を公開 API に切り替えます。起動時に機能の組み立てが必要なら、公開パッケージに組み立て用の関数を用意します。
+1. List the directories to protect in `features.<name>.dirs`. Paths are relative to `go.mod` and include descendants. The special path `.` covers only the package at the module root. Duplicate or nested directory entries are errors, even within one feature.
+2. List the packages other features or `cmd` can use in `public`. Use paths relative to `go.mod` here too. Each package must be within the feature's `dirs`. Only the exact packages listed are public. If you omit `public`, all packages in the feature are private.
+3. Run `clean-go check`. For a `features.orders.public` violation, follow the reported path and change the import to use the public API. If the application needs to wire up the feature at startup, expose a function in the public package to do that work.
 
-`features` の指定は任意です。どの機能にも含めなかった共通パッケージには、従来どおり層のルールが適用されます。ただし、共通パッケージからも他の機能の非公開パッケージは直接 import できません。
+The `features` setting is optional. Shared packages outside all features still obey layer rules. They also cannot import a feature's private packages directly.
 
-機能の境界では、対象モジュール内の直接の import を調べます。公開 API が内部実装に依存することは許可されます。共通パッケージや外部モジュールを経由する依存まで禁止したい場合は、[層の設定](../README.md) の `denyLayers` や `denyPackages` も使ってください。
+Feature boundaries apply to direct imports inside the target module. A public API may depend on its own feature's internal implementation. To restrict indirect dependencies through shared packages or external modules, also use `denyLayers` or `denyPackages` in the [layer configuration](configuration.md#configure-layers-and-dependencies).
+
+[All guides](README.md)
