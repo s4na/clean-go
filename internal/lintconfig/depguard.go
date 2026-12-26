@@ -21,13 +21,13 @@ func Depguard(c policy.Config) map[string]any {
 			if c.AllowsImport(from, to) {
 				continue
 			}
-			desc := fmt.Sprintf("%s から %s への直接 import は禁止されています", from, to)
+			desc := fmt.Sprintf("%s must not import %s directly", from, to)
 			for _, dir := range c.Layers[to].Dirs {
 				deny = append(deny, denyImport(path.Join(c.Module, dir), dir != ".", desc)...)
 			}
 		}
 		for _, pkg := range layer.DenyPackages {
-			desc := fmt.Sprintf("%s から %s への依存は禁止されています", from, pkg)
+			desc := fmt.Sprintf("%s must not depend on %s", from, pkg)
 			deny = append(deny, denyImport(pkg, true, desc)...)
 		}
 		if len(deny) == 0 {

@@ -53,7 +53,7 @@ func (g *Graph) inspectConstruction(c policy.Config, layer string, file *ast.Fil
 		target := g.Layers[path]
 		allowed := c.Layers[target].ConstructIn
 		if len(allowed) > 0 && target != layer && !slices.Contains(allowed, layer) {
-			add(node.Pos(), "layers."+target+".constructIn", path+"."+named.Obj().Name()+" の生成を "+strings.Join(allowed, ", ")+" に移してください。")
+			add(node.Pos(), "layers."+target+".constructIn", "move construction of "+path+"."+named.Obj().Name()+" to "+strings.Join(allowed, " or "))
 		}
 		return true
 	})

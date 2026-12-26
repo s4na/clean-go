@@ -47,7 +47,7 @@ func TestFeatureImports(t *testing.T) {
 		t.Fatalf("unexpected paths: %v", got)
 	}
 	for i, v := range got {
-		if !slices.Equal(v.Path, want[i]) || v.Rule != "features.orders.public" || !strings.Contains(v.String(), "公開パッケージ") {
+		if !slices.Equal(v.Path, want[i]) || v.Rule != "features.orders.public" || !strings.Contains(v.String(), "public package") {
 			t.Errorf("unexpected violation %d: %v", i, v)
 		}
 	}

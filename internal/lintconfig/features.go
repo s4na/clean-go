@@ -16,7 +16,7 @@ func addFeatureRules(rules map[string]any, c policy.Config) {
 	for i, name := range slices.Sorted(maps.Keys(c.Features)) {
 		f := c.Features[name]
 		files := []string{"${base-path}/**.go"}
-		desc := fmt.Sprintf("%s の公開パッケージを経由してください", name)
+		desc := fmt.Sprintf("use a public package of the %s feature", name)
 		var deny []denial
 		for _, dir := range f.Dirs {
 			files = append(files, "!"+goFiles(dir))
