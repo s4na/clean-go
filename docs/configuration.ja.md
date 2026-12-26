@@ -22,6 +22,7 @@
 | `interfaceProviders` | `localInterfaces` が有効な場合、指定した interface（`example.org/shop/model#Port`）か、パッケージ（`example.org/shop/model`）で定義したすべての interface を許可。[型の境界](contracts.ja.md#一つの-interface-だけを共有する)を参照。 |
 | `constructIn` | この層の具象型を生成できる他の層の名前 |
 | `features` | 最上位に指定する機能ごとのディレクトリと公開するパッケージ |
+| `source` | 最上位で指定する任意の設定。ビルド条件を問わず[直接の import、SQL の配置、指示コメントを検査](source.ja.md) |
 | `googleStyle` | テストを含む Google Go Style の検査を最上位で指定。既定値は `true` |
 | `generalLint` | プロジェクトの lint 設定または標準リンターによる検査を最上位で指定。既定値は `true` |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
@@ -66,7 +67,7 @@
 
 ## lint の設定
 
-`clean-go init` は `.clean-go.json` に `"googleStyle": true` と `"generalLint": true` を書き込みます。既存のファイルでも、`check` と `baseline` は省略された項目をそれぞれ `true` と扱います。設定には JSON の真偽値を使ってください。文字列や `null` を指定すると設定エラーになります。
+通常版の `clean-go init` は `.clean-go.json` に `"googleStyle": true` と `"generalLint": true` を書き込みます。既存のファイルでも、`check` と `baseline` は省略された項目をそれぞれ `true` と扱います。設定には JSON の真偽値を使ってください。文字列や `null` を指定すると設定エラーになります。
 
 | `googleStyle` | `generalLint` | 実行する検査 |
 | --- | --- | --- |
@@ -77,7 +78,7 @@
 
 `generalLint` が有効なときは、モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかを探します。見つかれば、その設定で別途検査します。なければ、生成する設定に標準リンター（`standard`）を含めます。`"generalLint": false` を指定すると、既存設定の探索も `standard` の検査も省きます。
 
-両方を無効にしても、指定した設計ルールはすべて適用されます。`depguard` による import の制限や `forbidigo` による禁止関数の検査に使うため、golangci-lint は引き続き必要です。
+両方を無効にしても、設計ルールと `source` で指定した検査はすべて実行します。[コア版](development.ja.md)では両方に `false` を明示する必要があります。`source.requireReasons` を指定すると設定エラーになります。`depguard` による import の制限や `forbidigo` による禁止関数の検査に使うため、golangci-lint は引き続き必要です。
 
 初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
 現在時刻を呼び出し側から渡す設計にする場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。乱数、環境変数、ファイル操作やグローバル変数の扱いも[層ごとに設定できます](purity.ja.md)。
@@ -103,7 +104,7 @@ golangci-lint config verify -c "$tmp/lint.json"
 ## 検査の範囲と限界
 
 - 設計の検査は一度に一つのモジュールを対象にします。`go.work` を使わず、`./...` とその依存を読み込みます。外部モジュールは層に割り当てず、禁止経路をたどるときに含めます。
-- ビルド対象の生成コードを含み、`_test.go` は除きます。通常の lint は既存設定のテストや生成コードの指定に従います。対象が空の場合と読み込みに失敗した場合は検査が失敗します。
+- 依存グラフと型の検査にはビルド対象の生成コードを含め、`_test.go` は除きます。任意で指定する [`source` の検査](source.ja.md)はビルド対象外のファイルも読み、テストファイルでも指示コメントに理由があるか確認できます。通常の lint は既存設定のテストや生成コードの指定に従います。対象が空の場合と読み込みに失敗した場合は検査が失敗します。
 - `GOOS`、`GOARCH`、`CGO_ENABLED` と `GOFLAGS` のビルドタグを引き継ぎます。`buildTags` が空でないときはその指定を優先します。既存の lint 設定に独自のビルドタグがある場合、通常の lint にはそのタグも適用されます。手元とCIで同じ条件を使ってください。
 - ソース上の依存からは、各層が担う責務の妥当性や、すべての実行経路で認可処理を通ることまでは判断できません。コードレビューや動作テストで確認してください。
 

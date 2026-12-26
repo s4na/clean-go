@@ -77,3 +77,5 @@ The defaults allow imports within each layer. The table shows which other layers
 
 - [x] Verify [two Go layouts](docs/boundaries.md) with the CLI. Flag struct tags that tie use cases to HTTP and suggest smaller interface parameters when the method calls are visible. Confirm that moving the tags and narrowing the input clear the findings.
 - [x] Detect two more mutations, one that overlooks empty tag values and one that recommends narrowing a forwarded interface. All 31 mutations were detected.
+- [x] Check [package permissions, SQL and directive explanations](docs/source.md) across build variants. Verify new, known and resolved findings, including removed exceptions. Detect all 35 mutations.
+- [x] Separate [optional checks](docs/development.md) from the architecture packages. Test both CLI builds and check the core dependency list in CI.

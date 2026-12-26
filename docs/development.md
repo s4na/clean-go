@@ -6,7 +6,7 @@
 
 On pull requests, [GitHub Actions](../.github/workflows/check.yml) runs four jobs in parallel on `ubuntu-slim`. These jobs skip changes limited to documentation and the license. To run the same checks locally, start at the repository root.
 
-- `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`.
+- `go` verifies that `gofmt -l .` prints nothing, then runs `go test ./...`, `go vet ./...`, and `go build ./...`. It also tests the core build and checks its dependencies.
 - `lint` runs `golangci-lint run ./...` on the CLI. It also checks release numbering in a temporary Git repository with `bash scripts/test-release-version.sh`. It then runs `sh scripts/smoke.sh diagnostics` to check indirect dependencies and error handling.
 - `example` runs `(cd testdata/shop && go test -gcflags='std=-N -l -dwarf=false' ./...)`. This skips optimization, inlining and debug symbols for the Go standard library to speed up a cold build. The example and its tests use the default compiler settings.
 - `sample` runs `CGO_ENABLED=0 GOFLAGS='"-gcflags=all=-N -l -dwarf=false"' sh scripts/smoke.sh shop` to copy the inventory example into a temporary directory and exercise the CLI. This job skips debug symbols for all packages.
@@ -16,6 +16,20 @@ Run `sh scripts/smoke.sh` to exercise all CLI scenarios together.
 If you change how clean-go checks dependency paths, follow the [Lean proofs and Go comparison guide](../proofs/README.md) and run `go run ./proofs`. Only this comparison requires Lean.
 
 To see whether the tests catch an incorrect rule, run the [mutation tests](../scripts/mutation/README.md) with `go run ./scripts/mutation`. Each mutation changes one decision and checks that the expected test fails for the intended reason. List the cases with `go run ./scripts/mutation -list`.
+
+## Build only the architecture checks
+
+The regular CLI enables Google Go Style and general lint by default. To skip them at runtime, set `googleStyle` and `generalLint` to `false`. To leave the optional packages out of the executable entirely, build from the repository root.
+
+```sh
+go build -tags clean_go_core -o clean-go-core .
+go test -tags clean_go_core .
+go list -deps -tags clean_go_core .
+```
+
+The dependency list must contain no packages under `internal/optional/`. The core build still uses golangci-lint for architecture rules. Its `init` writes both switches as `false`. Existing configurations must set both explicitly. The core build rejects `config --style` and [directive checks](source.md) so requested checks cannot disappear silently.
+
+The CLI connects the optional libraries in `extras.go`. Keep layer and package checks independent of Google style, project lint settings and comment conventions.
 
 ## Publish on GitHub
 

@@ -22,6 +22,7 @@
 | `interfaceProviders` | With `localInterfaces` enabled, allow a specific interface (`example.org/shop/model#Port`) or all interfaces defined in one package (`example.org/shop/model`). See [type boundaries](contracts.md#share-one-interface). |
 | `constructIn` | Other layers allowed to construct concrete types from this layer |
 | `features` | Top-level mapping of features to directories and public packages |
+| `source` | Optional top-level [rules for direct imports, SQL placement and directive explanations](source.md) across build variants |
 | `googleStyle` | Top-level switch for Google Go Style checks, including tests. Defaults to `true`. |
 | `generalLint` | Top-level switch for the project’s lint configuration or the standard linters. Defaults to `true`. |
 | `buildTags` | Top-level array of build tags, such as `["production"]` |
@@ -66,7 +67,7 @@ Suppose the `domain` layer’s `denyLayers` list includes `infra`. If you allow 
 
 ## Configure lint checks
 
-`clean-go init` sets `googleStyle` and `generalLint` to `true` in `.clean-go.json`. Both `check` and `baseline` treat each omitted option as `true`, even in existing files. Use JSON booleans for switches. A string or `null` is a configuration error.
+In the regular build, `clean-go init` sets `googleStyle` and `generalLint` to `true` in `.clean-go.json`. Both `check` and `baseline` treat each omitted option as `true`, even in existing files. Use JSON booleans for switches. A string or `null` is a configuration error.
 
 | `googleStyle` | `generalLint` | Checks that run |
 | --- | --- | --- |
@@ -77,7 +78,7 @@ Suppose the `domain` layer’s `denyLayers` list includes `infra`. If you allow 
 
 With `generalLint` enabled, clean-go looks for one of `.golangci.yml`, `.golangci.yaml`, `.golangci.toml` or `.golangci.json` in the module root. It runs the project’s checks separately if it finds a file. Otherwise it includes the `standard` linters in the generated configuration. Set `"generalLint": false` to skip the search and the `standard` set.
 
-Even with both options off, all configured architecture rules still apply. clean-go requires golangci-lint for checks such as `depguard` for imports and `forbidigo` for prohibited calls.
+Even with both options off, clean-go still checks all configured architecture and source rules. The [core build](development.md) requires both options to be explicitly `false` and rejects `source.requireReasons`. clean-go requires golangci-lint for checks such as `depguard` for imports and `forbidigo` for prohibited calls.
 
 By default, the `denyPackages` list for both the domain and usecase layers includes `database/sql` and `net/http`. This blocks direct and indirect dependencies on both packages and their subpackages.
 To have callers supply the current time, add `"forbid": ["time.Now"]` to the domain layer. The check catches aliased imports and still allows `time.Time`. You can also [set rules per layer](purity.md) for randomness, environment variables, file access, and global variables.
@@ -103,7 +104,7 @@ The style checks cover error handling, contexts, naming and concurrency, includi
 ## Scope and limitations
 
 - Architecture checks cover one module at a time. clean-go ignores `go.work` and loads `./...` and its dependencies. It follows paths through external modules without assigning their packages to layers.
-- Architecture checks include generated code selected by the build and skip `_test.go` files. Project lint checks honor the project settings for tests and generated code. The check fails if no packages match or if loading fails.
+- Import graph and type checks include generated code selected by the build and skip `_test.go` files. The optional [source checks](source.md) also scan files outside the build and can require explanations in test files. Project lint checks honor the project settings for tests and generated code. The check fails if no packages match or if loading fails.
 - clean-go inherits `GOOS`, `GOARCH`, `CGO_ENABLED`, and build tags from `GOFLAGS`. A nonempty `buildTags` setting takes precedence. Project lint checks also apply tags from the project’s own lint configuration. Use the same build settings locally and in CI.
 - A dependency graph cannot tell you whether a responsibility belongs in a particular layer or whether every execution path enforces authorization. Use code review and behavioral tests for those questions.
 
