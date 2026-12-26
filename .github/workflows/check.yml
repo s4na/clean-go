@@ -51,17 +51,23 @@ jobs:
             exit 1
           fi
           go test ./...
-          (cd testdata/shop && go test ./...)
           go vet ./...
           go build ./...
+      - name: Check indirect paths and CLI errors
+        if: matrix.task == 'go'
+        run: sh scripts/smoke.sh diagnostics
       - name: Lint
         if: matrix.task == 'lint'
         run: golangci-lint run ./...
-      - name: Exercise the CLI
+      - name: Test the example module
+        if: matrix.task == 'lint'
+        working-directory: testdata/shop
+        run: go test ./...
+      - name: Exercise the CLI on the example module
         if: matrix.task == 'sample'
-        # Compile the pure-Go example without inlining. The go job also
-        # builds clean-go with default compiler settings.
+        # Skip optimization only for this CLI run. The other two jobs
+        # build the tool and test the example with default compiler flags.
         env:
           CGO_ENABLED: '0'
-          GOFLAGS: '-gcflags=all=-l'
-        run: sh scripts/smoke.sh
+          GOFLAGS: '"-gcflags=all=-N -l"'
+        run: sh scripts/smoke.sh shop

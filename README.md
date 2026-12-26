@@ -236,9 +236,11 @@ jobs:
 
 文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](.github/workflows/check.yml) が `ubuntu-slim` で次の3組を並列に実行します。手元でもリポジトリのルートで同じ検査項目を確認できます。
 
-- `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。別モジュールのサンプルも `(cd testdata/shop && go test ./...)` で検査します。
-- `golangci-lint run ./...` で本体を検査します。
-- `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
+- `go` では `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。`sh scripts/smoke.sh diagnostics` で間接依存とエラー時の挙動も確認します。
+- `lint` では `golangci-lint run ./...` で本体を検査し、別モジュールのサンプルを `(cd testdata/shop && go test ./...)` でテストします。
+- `sample` では `sh scripts/smoke.sh shop` で在庫サンプルを一時ディレクトリにコピーし、CLI の動作を確認します。
+
+手元で CLI の検査をまとめて実行するには `sh scripts/smoke.sh` を使います。
 
 依存経路の判定を変更したときは、[Lean の証明と Go の照合手順](proofs/README.md)に従って `go run ./proofs` を実行できます。Lean はこの照合でのみ使います。
 
