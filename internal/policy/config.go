@@ -22,12 +22,16 @@ type Config struct {
 }
 
 type Layer struct {
-	Dirs          []string `json:"dirs"`
-	Allow         []string `json:"allow"`
-	DenyLayers    []string `json:"denyLayers,omitempty"`
-	DenyPackages  []string `json:"denyPackages,omitempty"`
-	Forbid        []string `json:"forbid,omitempty"`
-	ForbidGlobals bool     `json:"forbidGlobals,omitempty"`
+	Dirs               []string `json:"dirs"`
+	Allow              []string `json:"allow"`
+	DenyLayers         []string `json:"denyLayers,omitempty"`
+	DenyPackages       []string `json:"denyPackages,omitempty"`
+	Forbid             []string `json:"forbid,omitempty"`
+	ForbidGlobals      bool     `json:"forbidGlobals,omitempty"`
+	InterfaceProviders []string `json:"interfaceProviders,omitempty"`
+	DenyTypes          []string `json:"denyTypes,omitempty"`
+	LocalInterfaces    bool     `json:"localInterfaces,omitempty"`
+	ConstructIn        []string `json:"constructIn,omitempty"`
 }
 
 func Default(module string) Config {
@@ -43,6 +47,7 @@ func Default(module string) Config {
 	}
 }
 
+var importPattern = regexp.MustCompile(`^[a-zA-Z0-9_.~+/-]+$`)
 var namePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_.]+$`)
 
@@ -82,7 +87,23 @@ func Parse(data []byte, module string) (Config, error) {
 				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (see docs/purity.md)", name, id)
 			}
 		}
-		for _, to := range slices.Concat(layer.Allow, layer.DenyLayers) {
+		if len(layer.InterfaceProviders) != 0 && !layer.LocalInterfaces {
+			return Config{}, fmt.Errorf("layers.%s.interfaceProviders requires localInterfaces", name)
+		}
+		for _, pkg := range layer.InterfaceProviders {
+			if !importPattern.MatchString(pkg) || !fs.ValidPath(pkg) || (pkg != c.Module && !strings.HasPrefix(pkg, c.Module+"/")) {
+				return Config{}, fmt.Errorf("layers.%s.interfaceProviders: expected a module package, got %q", name, pkg)
+			}
+		}
+		for _, pkg := range layer.DenyTypes {
+			if !importPattern.MatchString(pkg) || !fs.ValidPath(pkg) || pkg == "." {
+				return Config{}, fmt.Errorf("layers.%s.denyTypes: invalid package %q", name, pkg)
+			}
+		}
+		if layer.ConstructIn != nil && len(layer.ConstructIn) == 0 {
+			return Config{}, fmt.Errorf("layers.%s.constructIn: specify at least one layer", name)
+		}
+		for _, to := range slices.Concat(layer.Allow, layer.DenyLayers, layer.ConstructIn) {
 			if _, ok := c.Layers[to]; !ok {
 				return Config{}, fmt.Errorf("layers.%s references unknown layer %q", name, to)
 			}
@@ -98,4 +119,14 @@ func Parse(data []byte, module string) (Config, error) {
 // resolved imports reported by Go.
 func (c Config) AllowsImport(from, to string) bool {
 	return from == to || slices.Contains(c.Layers[from].Allow, to)
+}
+
+// NeedsTypes keeps the normal import-only path independent of the compiler.
+func (c Config) NeedsTypes() bool {
+	for _, layer := range c.Layers {
+		if len(layer.DenyTypes) > 0 || layer.LocalInterfaces || len(layer.ConstructIn) > 0 {
+			return true
+		}
+	}
+	return false
 }
