@@ -184,3 +184,25 @@ func Return() Ports { return nil }
 		}
 	}
 }
+
+func TestAnonymousContractFields(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"app/api.go": `package app
+import "database/sql"
+func Use(struct{ value sql.NullString }) {}
+type Input struct{ payload struct{ value sql.NullString } }
+func Local() { _ = struct{ value sql.NullString }{} }
+`,
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"app": {Dirs: []string{"app"}, DenyTypes: []string{"database/sql"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Findings) != 2 || g.Findings[0].At.Line != 3 || g.Findings[1].At.Line != 4 {
+		t.Fatalf("expected only fields declared in contracts, got %v", g.Findings)
+	}
+}

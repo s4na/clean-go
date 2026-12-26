@@ -172,7 +172,11 @@ func visitType(t types.Type, seen map[types.Type]bool, report func(*types.TypeNa
 	case *types.Chan:
 		visit(x.Elem())
 	case *types.Struct:
-		visitFields(x, x, visit)
+		// These fields are part of the declaration itself. Only named
+		// wrappers above have private implementation details to hide.
+		for field := range x.Fields() {
+			visit(field.Type())
+		}
 	case *types.Interface:
 		for m := range x.ExplicitMethods() {
 			visit(m.Type())
