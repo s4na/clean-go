@@ -14,9 +14,10 @@ import (
 const Filename = ".clean-go.json"
 
 type Config struct {
-	Module    string           `json:"module"`
-	Layers    map[string]Layer `json:"layers"`
-	BuildTags []string         `json:"buildTags,omitempty"`
+	Module    string             `json:"module"`
+	Layers    map[string]Layer   `json:"layers"`
+	BuildTags []string           `json:"buildTags,omitempty"`
+	Features  map[string]Feature `json:"features,omitempty"`
 }
 
 type Layer struct {
@@ -84,6 +85,9 @@ func Parse(data []byte, module string) (Config, error) {
 				return Config{}, fmt.Errorf("layers.%s references unknown layer %q", name, to)
 			}
 		}
+	}
+	if err := c.validateFeatures(); err != nil {
+		return Config{}, err
 	}
 	return c, c.ValidateDesign()
 }
