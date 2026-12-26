@@ -211,3 +211,5 @@ jobs:
 - `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
 
 依存経路の判定を変更したときは、[Lean の証明と Go の照合手順](proofs/README.md)に従って `go run ./proofs` を実行できます。Lean はこの照合でのみ使います。
+
+[ミューテーションテスト](scripts/mutation/README.md)では、`go run ./scripts/mutation` で判定を一つずつ変更し、対応するテストが意図した理由で失敗するかを確認できます。対象の一覧は `go run ./scripts/mutation -list` で表示します。
