@@ -31,3 +31,8 @@ expect 1 clean-go check
 grep 'internal/domain/probe.go:3:.*depguard' "$tmp/output"
 rm internal/domain/probe.go
 expect 0 clean-go check
+
+printf '//go:build production\n\npackage domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/tagged.go
+expect 0 clean-go check
+expect 1 env GOFLAGS=-tags=production clean-go check
+grep 'internal/domain/tagged.go:5:.*depguard' "$tmp/output"

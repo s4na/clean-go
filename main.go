@@ -60,7 +60,7 @@ func modulePath() (string, error) {
 		return "", fmt.Errorf("run in a module root: %w", err)
 	}
 	cmd := exec.Command("go", "mod", "edit", "-json", "go.mod")
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=readonly", "GOTOOLCHAIN=local")
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -104,6 +104,14 @@ func moduleEnv(tmp string) ([]string, error) {
 			return nil, err
 		}
 	}
-	flags := fmt.Sprintf(`-mod=readonly "-modfile=%s"`, filepath.Join(tmp, "go.mod"))
+	// Keep the project's build selection, including flags saved with go env -w.
+	// The last -mod and -modfile values take precedence.
+	cmd := exec.Command("go", "env", "GOFLAGS")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go env GOFLAGS: %w", err)
+	}
+	flags := fmt.Sprintf(`%s -mod=readonly "-modfile=%s"`, strings.TrimSpace(string(out)), filepath.Join(tmp, "go.mod"))
 	return append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local", "GOFLAGS="+flags), nil
 }

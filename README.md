@@ -27,3 +27,5 @@ rm internal/domain/probe.go
 `layers` の各層に、モジュールからの相対パスを `dirs`、直接 import できる別の層の名前を `allow` に指定します。各ディレクトリは子孫を含み、`.` だけは直下のファイルに限ります。同じ層の中では自由に import できます。
 
 初期値は [実装計画の表](PLAN.md) を参照してください。現在は通常の標準 lint と depguard による直接 import の検査に対応しています。`denyLayers` は禁止経路の指定で、間接依存の検査は今後追加します。
+
+実行環境の `GOOS`、`GOARCH` と `GOFLAGS` のビルドタグを引き継ぎます。例えば `GOFLAGS=-tags=production clean-go check` で本番用のファイルを含めて検査できます。`.clean-go.json` の `buildTags` にタグを指定すると、そちらを優先します。
