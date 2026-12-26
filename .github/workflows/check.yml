@@ -39,6 +39,8 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
+          # All jobs share the action's cache key. Only one should save it.
+          skip-save-cache: ${{ matrix.task != 'lint' }}
           problem-matchers: ${{ matrix.task != 'sample' }}
       - name: Format, test, vet and build
         if: matrix.task == 'go'
