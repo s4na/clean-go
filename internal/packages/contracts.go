@@ -113,6 +113,10 @@ func checkOwner(t types.Type, seen map[types.Type]bool, report func(*types.TypeN
 		default:
 			visit(x.Underlying())
 		}
+	case *types.Interface:
+		for embedded := range x.EmbeddedTypes() {
+			visit(embedded)
+		}
 	case *types.Struct:
 		for f := range x.Fields() {
 			visit(f.Type())

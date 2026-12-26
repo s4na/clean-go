@@ -161,6 +161,8 @@ type Recursive map[model.Port]Recursive
 func Use(Ports) {}
 func Accept(struct{ P *model.Port }) {}
 func Walk(Recursive) {}
+func Embedded(interface{ model.Port }) {}
+func Local(interface{ Save() error }) {}
 func Other(model.Service) {}
 func Return() Ports { return nil }
 `,
@@ -173,7 +175,7 @@ func Return() Ports { return nil }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g.Findings) != 3 {
+	if len(g.Findings) != 4 {
 		t.Fatalf("expected only container inputs, got %v", g.Findings)
 	}
 	for i, f := range g.Findings {
