@@ -62,6 +62,10 @@ clean-go check
 }
 ```
 
+### 新しい違反だけを検出する
+
+既存の違反が多い場合は、`clean-go baseline` の出力を保存し、CI で `clean-go check --baseline .clean-go-baseline.json` を実行できます。[ベースラインの作成と更新](docs/baseline.md)に、新しい違反を誤って登録しないための手順をまとめています。
+
 ### 既存設定を残したまま試す
 
 このリポジトリのルートで実行します。[在庫確認のサンプル](testdata/shop) をコピーして、自動修正を有効にした lint 設定を置きます。
