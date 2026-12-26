@@ -16,6 +16,8 @@
 | `forbid` | 層ごとに禁止する標準ライブラリの関数。例は `["time.Now", "os.Getenv"]` |
 | `forbidGlobals` | `true` でパッケージ直下の変数宣言を制限 |
 | `denyTypes` | 宣言で使用を禁止する型の提供元の import パス。配下を含む |
+| `denyStructTags` | この層の構造体で禁止するタグのキー。例は `["json", "gorm"]` |
+| `narrowInterfaces` | `true` で、同じモジュールの interface を引数に取り、その一部のメソッドだけを使う関数を検出 |
 | `localInterfaces` | `true` で、同じモジュールの別パッケージが定義した interface の受け取りを検査 |
 | `interfaceProviders` | `localInterfaces` が有効な場合、指定した interface（`example.org/shop/model#Port`）か、パッケージ（`example.org/shop/model`）で定義したすべての interface を許可。[型の境界](contracts.ja.md#一つの-interface-だけを共有する)を参照。 |
 | `constructIn` | この層の具象型を生成できる他の層の名前 |
@@ -25,6 +27,8 @@
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](../PLAN.ja.md) には domain、usecase、inbound、outbound、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
+
+既存の構成を使う場合は、[送金とユーザー更新の設定例](boundaries.ja.md)を参考にしてください。
 
 ### 親と子のパッケージを別の層に割り当てる
 
