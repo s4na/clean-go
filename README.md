@@ -31,3 +31,5 @@ clean-go check
 - [Try the inventory example](docs/shop.md) without a database.
 - [Read a check result](docs/troubleshooting.md) and find the code to change.
 - [Browse all guides](docs/README.md) for project layout, rules, and CI.
+
+[MIT License](LICENSE) · [Google Go Style attribution](docs/google-go.md#sources-and-licenses)

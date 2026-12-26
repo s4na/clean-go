@@ -96,4 +96,10 @@ If concurrency is irrelevant to the test, call `Save` directly from the test gor
 - If a use case only reads stock levels, can it define a small interface containing just the methods it needs? Consider whether it needs every operation the adapter supports. When an existing concrete type or standard interface suffices and there is no reason to swap implementations, use it.
 - Can the provider expose a concrete return type? If it returns an interface because it selects an implementation on each call, document and test the behavior every implementation must provide.
 
+## Sources and licenses
+
+This guide summarizes and reorganizes selected recommendations from Google’s [Go Style Best Practices](https://google.github.io/styleguide/go/best-practices.html) and [Go Style Decisions](https://google.github.io/styleguide/go/decisions.html) as lint checks and review questions. The Japanese edition translates this adaptation. The source text and the adapted guidance are available under [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
+
+[Google’s licensing notice](https://google.github.io/styleguide/) places the code samples in its guides under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The configuration and Go example on this page were written for clean-go. They and the clean-go implementation use the [MIT License](../LICENSE). No endorsement by Google is implied.
+
 [All guides](README.md)

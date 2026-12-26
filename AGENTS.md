@@ -14,9 +14,11 @@
 - Update affected guides and examples in the **same PR** as changes to commands, defaults, versions, diagnostics, exit codes or limitations. Search for old values across the repository. Keep install commands pinned to a tested, reachable revision. Run changed commands in a temporary project and check the expected output and exit status.
 - Pair each English README, guide, PLAN and REQUEST with its `.ja.md` translation. Edit the corresponding sections in both languages in the same PR. Put a blank line and a language link directly below the title, e.g. `[日本語](README.ja.md)` or `[English](README.md)`. Link to the reader's language where available.
 - Keep heading order and levels, fenced examples, commands and link destinations aligned. Use Markdown headings starting with `#`, triple-backtick code fences and inline links. Run `sh scripts/check-readmes.sh` before committing. For the whole branch use `sh scripts/check-readmes.sh "$(git merge-base origin/main HEAD)"`. Check translated meaning, heading anchors and external links by hand.
+- When adapting third-party guidance, credit the author and original title, link to the source and license, and describe the changes in both languages. Check the terms for code samples separately. Keep the [Google Go Style notice](docs/google-go.md#sources-and-licenses) current.
 
 ## Choose the right check
 
+- Keep checks outside the architecture rules independently configurable and on by default. Test both settings and confirm that opting out leaves the architecture rules in force.
 - First look for a built-in golangci-lint v2 linter. Use depguard for direct imports and forbidigo for prohibited identifiers.
 - Generate linter settings and clean-go checks from the same layer definitions. Users should specify each rule once.
 - In clean-go, assign packages to layers, find contradictory rules and detect actual indirect dependencies. Check the design against the allowed layer graph and the code against the packages Go loaded.

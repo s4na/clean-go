@@ -96,4 +96,10 @@ func TestSave(t *testing.T) {
 - usecase が在庫数を読むだけなら、必要なメソッドだけを持つ interface を usecase に定義できるか。infra の全操作を写す必要があるか見直します。実装を差し替える理由がなく、既存の具体型や標準の interface で足りる場合は、それを使います。
 - 実装を返す側は、具体型を公開しても問題がないか。呼び出しごとに実装を選ぶなどの理由で interface を返すなら、各実装が守るべき振る舞いを文書とテストに残します。
 
+## 出典とライセンス
+
+このガイドでは、Google の [Go Style Best Practices](https://google.github.io/styleguide/go/best-practices.html) と [Go Style Decisions](https://google.github.io/styleguide/go/decisions.html) から推奨事項を選んで要約し、lint の検査項目とレビュー時の質問にまとめました。日本語版はその内容を翻訳したものです。原文と、それをもとにまとめた解説には [クリエイティブ・コモンズ 表示 3.0 非移植](https://creativecommons.org/licenses/by/3.0/) が適用されます。
+
+[Google のライセンス表記](https://google.github.io/styleguide/)によると、Google のガイドに掲載されたコード例は [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) の対象です。このページの設定例と Go のコード例は clean-go 用に作成しました。これらの例と clean-go 本体には [MIT ライセンス](../LICENSE) が適用されます。Google がこのプロジェクトを推奨していることを示すものではありません。
+
 [ガイド一覧](README.ja.md)

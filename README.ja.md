@@ -31,3 +31,5 @@ clean-go check
 - データベースなしで[在庫確認のサンプルを試す](docs/shop.ja.md)
 - [検査結果の読み方](docs/troubleshooting.ja.md)を見て、直す場所を探す
 - [ガイド一覧](docs/README.ja.md)からディレクトリ構成、ルール、CI の設定を調べる
+
+[MIT ライセンス](LICENSE) · [Google Go Style の出典とライセンス](docs/google-go.ja.md#出典とライセンス)
