@@ -20,11 +20,12 @@ type Config struct {
 }
 
 type Layer struct {
-	Dirs         []string `json:"dirs"`
-	Allow        []string `json:"allow"`
-	DenyLayers   []string `json:"denyLayers,omitempty"`
-	DenyPackages []string `json:"denyPackages,omitempty"`
-	Forbid       []string `json:"forbid,omitempty"`
+	Dirs          []string `json:"dirs"`
+	Allow         []string `json:"allow"`
+	DenyLayers    []string `json:"denyLayers,omitempty"`
+	DenyPackages  []string `json:"denyPackages,omitempty"`
+	Forbid        []string `json:"forbid,omitempty"`
+	ForbidGlobals bool     `json:"forbidGlobals,omitempty"`
 }
 
 func Default(module string) Config {
@@ -75,8 +76,8 @@ func Parse(data []byte, module string) (Config, error) {
 			}
 		}
 		for _, id := range layer.Forbid {
-			if id != "time.Now" {
-				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (expected time.Now)", name, id)
+			if !knownFunction(id) {
+				return Config{}, fmt.Errorf("layers.%s.forbid: unsupported identifier %q (see docs/purity.md)", name, id)
 			}
 		}
 		for _, to := range slices.Concat(layer.Allow, layer.DenyLayers) {
