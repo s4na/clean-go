@@ -8,7 +8,7 @@
 
 - `go` では `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。`sh scripts/smoke.sh diagnostics` で間接依存とエラー時の挙動も確認します。
 - `lint` では `golangci-lint run ./...` で本体を検査します。
-- `example` では別モジュールのサンプルを `(cd testdata/shop && go test ./...)` でテストします。
+- `example` では `(cd testdata/shop && go test -gcflags='std=-N -l' ./...)` を実行します。初回ビルドを短縮するため、Go 標準ライブラリの最適化とインライン化を省きます。サンプル本体とテストには通常のコンパイラ設定を使います。
 - `sample` では `sh scripts/smoke.sh shop` で在庫サンプルを一時ディレクトリにコピーし、CLI の動作を確認します。
 
 手元で CLI の検査をまとめて実行するには `sh scripts/smoke.sh` を使います。
