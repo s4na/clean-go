@@ -68,14 +68,17 @@ func sourceSites(name string) (map[int]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	sites := map[int]string{}
+	for i, line := range strings.Split(string(src), "\n") {
+		sites[i+1] = line
+	}
+	if filepath.Ext(name) != ".go" {
+		return sites, nil
+	}
 	set := token.NewFileSet()
 	file, err := parser.ParseFile(set, name, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
-	}
-	sites := map[int]string{}
-	for i, line := range strings.Split(string(src), "\n") {
-		sites[i+1] = line
 	}
 	for _, decl := range file.Decls {
 		f, ok := decl.(*ast.FuncDecl)
