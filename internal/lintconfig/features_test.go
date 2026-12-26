@@ -39,7 +39,7 @@ func TestFeatureRules(t *testing.T) {
 	write("domain/orders", "")
 	write("orders2", "")
 	write("billing", "import _ \"example.org/shop/orders\"\nimport _ `example.org/shop/orders/api`\nimport _ \"example.org/shop/orders2\"\n")
-	generated, err := Generate(c, true)
+	generated, err := Generate(c, false)
 	if err != nil {
 		t.Fatal(err)
 	}

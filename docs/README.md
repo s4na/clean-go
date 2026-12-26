@@ -17,6 +17,7 @@ Start with the [first check](../README.md) or pick a task below.
 - [Configure layers, lint checks, and build tags](configuration.md)
 - [Separate HTTP, business rules and storage in two Go layouts](boundaries.md)
 - [Decide which packages a feature exposes](features.md)
+- [Check imports, SQL placement and directive explanations across build variants](source.md)
 - [Keep clocks, files, and global state out of business rules](purity.md)
 - [Check types, interfaces, and where implementations are created](contracts.md)
 - [Apply Google Go Style checks and review the remaining decisions](google-go.md)

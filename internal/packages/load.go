@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/s4na/clean-go/internal/diagnostic"
 	"github.com/s4na/clean-go/internal/policy"
 )
 
@@ -25,7 +26,7 @@ type listedPackage struct {
 }
 
 type Graph struct {
-	Findings []Finding
+	Findings []diagnostic.Finding
 	Imports  map[string][]string // Sorted direct imports, including external dependencies.
 	Layers   map[string]string   // Only packages in the target module.
 }

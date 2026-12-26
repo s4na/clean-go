@@ -17,6 +17,7 @@
 - [層、lint、ビルドタグを設定する](configuration.ja.md)
 - [送金とユーザー更新の例で、HTTP・業務ルール・DB の境界を設定する](boundaries.ja.md)
 - [機能ごとに公開するパッケージを決める](features.ja.md)
+- [ビルド条件を問わず import、SQL の配置、指示コメントを検査する](source.ja.md)
 - [業務ルールから時計、ファイル、グローバル変数への依存を取り除く](purity.ja.md)
 - [型、インターフェース、実装を組み立てる場所を検査する](contracts.ja.md)
 - [Google Go Style の自動検査とコードレビューを組み合わせる](google-go.ja.md)

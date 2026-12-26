@@ -74,7 +74,7 @@ jobs:
 
           ## Scope
 
-          Architecture checks cover production packages selected by the current build settings. They skip test files and cannot decide where business logic belongs.
+          Dependency paths and types cover production packages selected by the build. Optional source checks cover other build variants and can require explanations in test files. Reviewers still decide where business logic belongs.
 
           [Getting started](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.md) · [日本語](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.ja.md)
           EOF

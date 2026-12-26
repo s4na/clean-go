@@ -2,7 +2,9 @@
 package policy
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"go/token"
 	"io/fs"
@@ -22,6 +24,7 @@ type Config struct {
 	Layers      map[string]Layer   `json:"layers"`
 	BuildTags   []string           `json:"buildTags,omitempty"`
 	Features    map[string]Feature `json:"features,omitempty"`
+	Source      *Source            `json:"source,omitempty"`
 }
 
 type Layer struct {
@@ -75,7 +78,16 @@ func Parse(data []byte, module string) (Config, error) {
 		}
 		return json.Unmarshal(raw, dest)
 	})
-	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true), json.WithUnmarshalers(booleans)); err != nil {
+	// Explicit [] means a package can import no peers. Reject null in
+	// source rules without changing older settings that accept null.
+	sourceValues := json.UnmarshalFromFunc(func(d *jsontext.Decoder, _ any) error {
+		if d.PeekKind() == 'n' && jsontext.Pointer("/source").Contains(d.StackPointer()) {
+			return fmt.Errorf("omit an optional source setting instead of using null")
+		}
+		return errors.ErrUnsupported
+	})
+	opts := json.WithUnmarshalers(json.JoinUnmarshalers(booleans, sourceValues))
+	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true), opts); err != nil {
 		return Config{}, err
 	}
 	if c.Module != module {
@@ -137,6 +149,11 @@ func Parse(data []byte, module string) (Config, error) {
 	}
 	if err := c.validateFeatures(); err != nil {
 		return Config{}, err
+	}
+	if c.Source != nil {
+		if err := c.Source.validate(c.Layers); err != nil {
+			return Config{}, err
+		}
 	}
 	return c, c.ValidateDesign()
 }

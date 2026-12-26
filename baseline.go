@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/s4na/clean-go/internal/baseline"
+	"github.com/s4na/clean-go/internal/diagnostic"
 )
 
 // A report is only collected for "baseline" and "check --baseline".
@@ -76,7 +77,7 @@ func sourceSites(name string) (map[int]string, error) {
 		return sites, nil
 	}
 	set := token.NewFileSet()
-	file, err := parser.ParseFile(set, name, src, parser.SkipObjectResolution)
+	file, err := diagnostic.ParseFile(set, name, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}

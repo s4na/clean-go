@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,5 +84,26 @@ func TestLintModuleDirective(t *testing.T) {
 	}
 	if len(r.issues) != 1 || r.issues[0].Source != directive {
 		t.Fatalf("expected go.mod directive, got %v", r.issues)
+	}
+}
+
+func TestBaselineRedactsMalformedSource(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const src = `//go:build ignore
+
+package sample
+import _ "example.com/shop/store"
+//line pretend.go:99
+const q = "SELECT 1" "SELECT private_column FROM payroll"
+`
+	if err := os.WriteFile("hidden.go", []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// An imports-only check can report a finding before the baseline
+	// needs to parse the full body to identify its enclosing declaration.
+	pos := token.Position{Filename: "hidden.go", Line: 4, Column: 8}
+	err := new(report).at(pos, "source.packages", "unexpected dependency")
+	if err == nil || err.Error() != "read baseline source hidden.go:4:8: hidden.go:6:22: cannot parse Go source" {
+		t.Fatalf("expected physical positions without source text, got %v", err)
 	}
 }

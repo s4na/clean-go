@@ -12,9 +12,9 @@ type Output struct {
 	Enabled bool
 }
 
-// Generate keeps project linters separate so their exclusions cannot
-// suppress architectural checks, or vice versa.
-func Generate(c policy.Config, hasProjectLint bool) (Output, error) {
+// Generate builds the architecture rules. Set standard to include the
+// standard golangci-lint linters in the same invocation.
+func Generate(c policy.Config, standard bool) (Output, error) {
 	settings := map[string]any{}
 	exclusions := map[string]any{"generated": "disable"}
 	var enable []string
@@ -36,7 +36,6 @@ func Generate(c policy.Config, hasProjectLint bool) (Output, error) {
 	if len(rules) != 0 {
 		exclusions["rules"] = rules
 	}
-	standard := c.GeneralLint && !hasProjectLint
 	linters := map[string]any{"default": "none", "exclusions": exclusions}
 	if standard {
 		linters["default"] = "standard"

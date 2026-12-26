@@ -23,12 +23,12 @@ func TestLayerSideEffects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	generated, err := Generate(c, true)
+	generated, err := Generate(c, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 10 {
-		again, err := Generate(c, true)
+		again, err := Generate(c, false)
 		if err != nil || !bytes.Equal(generated.Data, again.Data) {
 			t.Fatalf("unstable configuration: %v\n%s", err, again.Data)
 		}

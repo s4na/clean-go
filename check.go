@@ -13,26 +13,10 @@ import (
 	"github.com/s4na/clean-go/internal/lintconfig"
 	"github.com/s4na/clean-go/internal/packages"
 	"github.com/s4na/clean-go/internal/policy"
+	"github.com/s4na/clean-go/internal/source"
 )
 
 const lintVersion = "2.16.0"
-
-func projectLint() (string, error) {
-	var project string
-	for _, ext := range []string{"yml", "yaml", "toml", "json"} {
-		file := ".golangci." + ext
-		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
-			continue
-		} else if err != nil {
-			return "", err
-		}
-		if project != "" {
-			return "", fmt.Errorf("multiple lint configurations: choose one of %s and %s", project, file)
-		}
-		project = file
-	}
-	return project, nil
-}
 
 func check(c policy.Config, generated lintconfig.Output, project string, snapshot *report) (int, error) {
 	if err := requireLint(); err != nil {
@@ -51,12 +35,21 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 	if err != nil {
 		return 0, errors.New(strings.ReplaceAll(err.Error(), tmp, "<clean-go>"))
 	}
+	extra, err := source.Check(c, reasonCheck())
+	if err != nil {
+		return 0, fmt.Errorf("source checks: %w", err)
+	}
+	findings := append(graph.Findings, extra...)
 	code, err := runLinters(c, generated, project, env, tmp, snapshot)
 	if err != nil {
 		return 0, err
 	}
 	if snapshot != nil {
-		for _, f := range graph.Findings {
+		for _, f := range findings {
+			if !f.At.IsValid() {
+				snapshot.add(baseline.Issue{Rule: f.Rule, Detail: f.Detail}, f.String())
+				continue
+			}
 			if err := snapshot.at(f.At, f.Rule, f.Detail); err != nil {
 				return 0, err
 			}
@@ -66,7 +59,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 		}
 		return snapshot.finish(c.Module)
 	}
-	for _, f := range graph.Findings {
+	for _, f := range findings {
 		fmt.Fprintln(os.Stderr, f)
 		code = 1
 	}
@@ -101,7 +94,7 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 		}
 	}
 	if c.GoogleStyle {
-		data, err := lintconfig.Style(c.BuildTags)
+		data, err := styleConfig(c.BuildTags)
 		if err != nil {
 			return 0, err
 		}

@@ -15,17 +15,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/s4na/clean-go/internal/diagnostic"
 	"github.com/s4na/clean-go/internal/policy"
 )
-
-type Finding struct {
-	At           token.Position
-	Rule, Detail string
-}
-
-func (f Finding) String() string {
-	return fmt.Sprintf("%s: %s: %s", f.At, f.Rule, f.Detail)
-}
 
 // Read dependencies from this build's export files, including replaced
 // modules. No GOPATH lookups, downloads or guessed import aliases.
@@ -83,7 +75,7 @@ func (g *Graph) inspect(c policy.Config, files map[string]listedPackage, env []s
 				at = set.PositionFor(pos, true)
 			}
 			at.Filename = filepath.ToSlash(filepath.Join(dir, filepath.Base(at.Filename)))
-			g.Findings = append(g.Findings, Finding{at, rule, detail})
+			g.Findings = append(g.Findings, diagnostic.Finding{At: at, Rule: rule, Detail: detail})
 		}
 		sources, err := p.parseSources(set, layer, rules.DenyStructTags, checkTypes, add)
 		if err != nil {
@@ -133,7 +125,7 @@ func (p listedPackage) parseSources(set *token.FileSet, layer string, keys []str
 		if file := parsed[name]; file != nil {
 			return file, nil
 		}
-		file, err := parser.ParseFile(set, name, nil, parser.SkipObjectResolution)
+		file, err := diagnostic.ParseFile(set, name, nil, parser.SkipObjectResolution)
 		if parsed != nil {
 			parsed[name] = file
 		}
