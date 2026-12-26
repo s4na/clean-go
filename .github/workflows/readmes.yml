@@ -1,0 +1,32 @@
+name: README translations
+on:
+  pull_request:
+    paths:
+      - '**/README.md'
+      - '**/README.ja.md'
+      - 'docs/**/*.md'
+      - PLAN.md
+      - PLAN.ja.md
+      - REQUEST.md
+      - REQUEST.ja.md
+      - scripts/check-readmes.sh
+      - .github/workflows/readmes.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readmes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Compare the PR merge tree with its first parent (the base).
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check translations, links, and examples
+        run: sh scripts/check-readmes.sh HEAD^1

@@ -4,6 +4,8 @@ on:
     paths-ignore:
       - '**/*.md'
       - LICENSE
+      - scripts/check-readmes.sh
+      - .github/workflows/readmes.yml
 
 permissions:
   contents: read
