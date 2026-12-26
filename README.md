@@ -8,6 +8,28 @@ layers.domain.denyPackages[database/sql]: example.com/indirect/domain → exampl
 
 導入例は[在庫確認のサンプル](docs/shop.md)にまとめています。層と機能の境界を決め、DB 型や現在時刻への依存を検査し、Google Go Style の追加検査も実行できます。
 
+## 推奨するディレクトリ構成
+
+[Go 公式のサーバー構成例](https://go.dev/doc/modules/layout)に合わせて、実行入口を `cmd/<コマンド名>`、サービス内の実装を `internal/` に置きます。その内側の5層は clean-go の初期設定です。最下層の[パッケージ名](https://go.dev/blog/package-names)は、利用する側から見て何を扱うかが伝わる名前にします。
+
+```text
+cmd/shop/                                 実行入口と実装の組み立て
+internal/
+  domain/stock/                           在庫の有無を決める業務ルール
+  usecase/availability/                   在庫照会の手順と必要な interface
+  adapter/
+    inbound/stockhttp/                    HTTP リクエストから在庫照会を呼ぶ
+    outbound/stocksql/                    SQL で在庫数を取得する
+    outbound/stockmem/                    メモリ上の在庫数を返す
+```
+
+`inbound` と `outbound` は呼び出しの向きを示します。どちらも内側にある usecase に依存できます。usecase から実装を直接 import することはできません。例えばキューの購読処理は inbound、他サービスを呼ぶクライアントは outbound に置けます。
+
+`clean-go init` は設定だけを作成します。既存の `internal/handler` と `internal/infra` もそれぞれ inbound と outbound として認識します。保存済みの設定は自動更新しません。
+
+- 旧構成から少しずつ移す場合は、既存の `layers.handler.dirs` に `internal/adapter/inbound` を、`layers.infra.dirs` に `internal/adapter/outbound` を追加します。層名と依存ルールはそのまま使えます。
+- 機能別の構成では、例えば `layers.domain.dirs` を `["internal/inventory/stock", "internal/orders/order"]` にすれば既存ファイルを移動せずに検査できます。
+
 ## インストール
 
 Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加してください。他のバージョンの golangci-lint では検査を開始しません。clean-go は検査中にツールをインストールしません。
@@ -15,7 +37,7 @@ Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加し
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@3dd591d44ad2
+go install github.com/s4na/clean-go@181ec26a8609
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go --help
@@ -25,24 +47,24 @@ clean-go --help
 
 ## 新しいモジュールで試す
 
-一時ディレクトリに domain と infra のあるモジュールを作ります。
+一時ディレクトリに注文の業務ルールと永続化処理を持つモジュールを作ります。
 
 ```sh
 cd "$(mktemp -d)"
 go mod init example.com/orders
-mkdir -p internal/domain internal/infra
-printf 'package domain\n' > internal/domain/order.go
-printf 'package infra\n' > internal/infra/store.go
+mkdir -p internal/domain/order internal/adapter/outbound/ordersql
+printf 'package order\n' > internal/domain/order/order.go
+printf 'package ordersql\n' > internal/adapter/outbound/ordersql/store.go
 clean-go init
 clean-go check
 ```
 
-次に、domain から infra への import を一つ追加します。2回目の検査は終了コード `1` になり、`probe.go` の3行目が報告されます。ファイルを削除すると再び成功します。
+次に、order から ordersql への import を一つ追加します。2回目の検査は終了コード `1` になり、`probe.go` の3行目が報告されます。ファイルを削除すると再び成功します。
 
 ```sh
-printf 'package domain\n\nimport _ "example.com/orders/internal/infra"\n' > internal/domain/probe.go
+printf 'package order\n\nimport _ "example.com/orders/internal/adapter/outbound/ordersql"\n' > internal/domain/order/probe.go
 clean-go check
-rm internal/domain/probe.go
+rm internal/domain/order/probe.go
 clean-go check
 ```
 
@@ -81,9 +103,9 @@ cp .golangci.yml "$tmp/lint.before"
 cp go.mod "$tmp/mod.before"
 clean-go init
 clean-go check
-printf 'package domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/probe.go
+printf 'package stock\n\nimport _ "example.com/shop/internal/adapter/outbound/stocksql"\n' > internal/domain/stock/probe.go
 clean-go check
-rm internal/domain/probe.go
+rm internal/domain/stock/probe.go
 clean-go check
 cmp "$tmp/lint.before" .golangci.yml
 cmp "$tmp/mod.before" go.mod
@@ -110,7 +132,7 @@ cmp "$tmp/mod.before" go.mod
 | `googleStyle` | 最上位に `true` を指定するとテストを含むスタイル検査も実行 |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
-[初期設定](PLAN.md) には domain、usecase、handler、infra、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
+[初期設定](PLAN.md) には domain、usecase、inbound、outbound、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。
 
 ### 機能間の依存を制限する
 
@@ -145,9 +167,9 @@ golangci-lint config verify -c "$tmp/lint.json"
 
 [違反例](testdata/indirect) の domain では、プロフィールの表示名に shared の型を使っています。`clean-go check` を実行すると、冒頭の経路が見つかります。
 
-この例では、ニックネームを domain の型で表し、SQL の NULL との変換を infra に移すと依存を解消できます。`GOFLAGS=-tags=external clean-go check` で検査すると、別モジュールの `example.com/optional` を経由する経路が表示されます。
+この例では、ニックネームを domain の型で表し、SQL の NULL との変換を outbound に移すと依存を解消できます。`GOFLAGS=-tags=external clean-go check` で検査すると、別モジュールの `example.com/optional` を経由する経路が表示されます。
 
-[正常例](testdata/shop) では usecase が在庫取得の interface を定義し、infra が実装します。cmd が実装を渡すので、実行時にDBを使っても usecase から infra への import は発生しません。
+[正常例](testdata/shop) では availability が在庫取得の interface を定義し、stocksql と stockmem が実装します。cmd が実装を渡すので、availability から各実装への import は発生しません。
 
 | 終了コード | 意味 |
 | --- | --- |
@@ -162,7 +184,7 @@ golangci-lint config verify -c "$tmp/lint.json"
 | `no matching layer` | 表示されたパッケージのディレクトリを、担当する層の `dirs` に追加します。 |
 | `multiple matching layers` | 例えば `internal` と `internal/domain` のように重なった指定を解消します。 |
 | `cycle in allowed layers` | 表示された経路の `allow` を見直します。必要なら呼び出し側に interface を定義します。 |
-| `depguard` | 報告された行の import を確認します。DB 固有の変換などを infra へ移します。 |
+| `depguard` | 報告された行の import を確認します。DB 固有の変換などを outbound へ移します。 |
 | `forbidigo` | 現在時刻を呼び出し側から渡します。 |
 | `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
 | `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
@@ -199,7 +221,7 @@ jobs:
         with:
           version: v2.16.0
           install-only: true
-      - run: go install github.com/s4na/clean-go@3dd591d44ad2
+      - run: go install github.com/s4na/clean-go@181ec26a8609
       - run: clean-go check
 ```
 
@@ -214,7 +236,7 @@ jobs:
 
 文書とライセンスだけの変更を除き、PRの作成・更新時に [GitHub Actions](.github/workflows/check.yml) が `ubuntu-slim` で次の3組を並列に実行します。手元でもリポジトリのルートで同じ検査項目を確認できます。
 
-- `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。
+- `gofmt -l .` の出力が空であることを確認し、`go test ./...`、`go vet ./...`、`go build ./...` を実行します。別モジュールのサンプルも `(cd testdata/shop && go test ./...)` で検査します。
 - `golangci-lint run ./...` で本体を検査します。
 - `sh scripts/smoke.sh` で一時ディレクトリにサンプルをコピーし、CLIの動作を確認します。
 

@@ -1,11 +1,12 @@
-package usecase
+package availability
 
 import (
 	"context"
 
-	"example.com/shop/internal/domain"
+	"example.com/shop/internal/domain/stock"
 )
 
+// Inventory returns zero for an unknown SKU.
 type Inventory interface {
 	Quantity(ctx context.Context, sku string) (int, error)
 }
@@ -19,5 +20,5 @@ func (c Catalog) Available(ctx context.Context, sku string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return domain.InStock(quantity), nil
+	return stock.Available(quantity), nil
 }

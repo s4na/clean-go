@@ -103,3 +103,30 @@ func TestLoadFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultAdapterRoots(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod": "module example.org/shop\n\ngo 1.27.4\n",
+		"internal/adapter/inbound/stockhttp/api.go": "package stockhttp\nimport _ \"example.org/shop/internal/infra\"\n",
+		"internal/adapter/outbound/stocksql/db.go":  "package stocksql\n",
+		"internal/handler/api.go":                   "package handler\nimport _ \"example.org/shop/internal/adapter/outbound/stocksql\"\n",
+		"internal/infra/db.go":                      "package infra\n",
+	})
+	c := policy.Default(module)
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		module + "/internal/adapter/inbound/stockhttp": "inbound",
+		module + "/internal/adapter/outbound/stocksql": "outbound",
+		module + "/internal/handler":                   "inbound",
+		module + "/internal/infra":                     "outbound",
+	}
+	if !maps.Equal(g.Layers, want) {
+		t.Fatalf("unexpected adapter assignments: %v", g.Layers)
+	}
+	if got := g.Violations(c); len(got) != 2 || got[0].Rule != "layers.inbound.allow" || got[1].Rule != "layers.inbound.allow" {
+		t.Fatalf("expected both cross-adapter imports to fail: %v", got)
+	}
+}
