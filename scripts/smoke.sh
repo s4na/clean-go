@@ -27,16 +27,16 @@ expect 2 clean-go init
 cmp "$tmp/original" .clean-go.json
 expect 0 clean-go check
 
-printf 'package domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/probe.go
+printf 'package stock\n\nimport _ "example.com/shop/internal/adapter/outbound/stocksql"\n' > internal/domain/stock/probe.go
 expect 1 clean-go check
-grep 'internal/domain/probe.go:3:.*depguard' "$tmp/output"
-rm internal/domain/probe.go
+grep 'internal/domain/stock/probe.go:3:.*depguard' "$tmp/output"
+rm internal/domain/stock/probe.go
 expect 0 clean-go check
 
-printf '//go:build production\n\npackage domain\n\nimport _ "example.com/shop/internal/infra"\n' > internal/domain/tagged.go
+printf '//go:build production\n\npackage stock\n\nimport _ "example.com/shop/internal/adapter/outbound/stocksql"\n' > internal/domain/stock/tagged.go
 expect 0 clean-go check
 expect 1 env GOFLAGS="${GOFLAGS:-} -tags=production" clean-go check
-grep 'internal/domain/tagged.go:5:.*depguard' "$tmp/output"
+grep 'internal/domain/stock/tagged.go:5:.*depguard' "$tmp/output"
 
 # Existing checks must still run, even if they request automatic fixes
 # and file output. Only gofmt should report this otherwise valid code.
@@ -63,37 +63,37 @@ clean-go config > "$tmp/regenerated.json"
 cmp "$tmp/generated.json" "$tmp/regenerated.json"
 golangci-lint config verify -c "$tmp/generated.json"
 golangci-lint run -c "$tmp/generated.json" ./...
-printf 'package domain\nvar  X=42\n' > internal/domain/probe.go
-cp internal/domain/probe.go "$tmp/source"
+printf 'package stock\nvar  X=42\n' > internal/domain/stock/probe.go
+cp internal/domain/stock/probe.go "$tmp/source"
 expect 1 clean-go check
 grep '(gofmt)' "$tmp/output"
-cmp "$tmp/source" internal/domain/probe.go
+cmp "$tmp/source" internal/domain/stock/probe.go
 cmp .golangci.yml "$tmp/lint"
 cmp go.mod "$tmp/mod"
 test ! -e go.sum
-rm internal/domain/probe.go
+rm internal/domain/stock/probe.go
 
 # Check all five diagnostics in one run of the same module.
 for pkg in database/sql database/sql/driver net/http net/http/httptest; do
-    printf 'package domain\n\nimport _ "%s"\n' "$pkg" > "internal/domain/probe_${pkg##*/}.go"
+    printf 'package stock\n\nimport _ "%s"\n' "$pkg" > "internal/domain/stock/probe_${pkg##*/}.go"
 done
-printf 'package usecase\n\nimport _ "database/sql"\n' > internal/usecase/probe.go
+printf 'package availability\n\nimport _ "database/sql"\n' > internal/usecase/availability/probe.go
 expect 1 clean-go check
 for name in sql driver http httptest; do
-    grep "domain/probe_$name.go:3:.*depguard" "$tmp/output"
+    grep "domain/stock/probe_$name.go:3:.*depguard" "$tmp/output"
 done
-grep 'usecase/probe.go:3:.*depguard' "$tmp/output"
-rm internal/domain/probe_*.go internal/usecase/probe.go
+grep 'usecase/availability/probe.go:3:.*depguard' "$tmp/output"
+rm internal/domain/stock/probe_*.go internal/usecase/availability/probe.go
 
 sed '/"domain": {/a\
       "forbid": ["time.Now"],
 ' "$tmp/original" > .clean-go.json
 clean-go config > "$tmp/clock.json"
 golangci-lint config verify -c "$tmp/clock.json"
-printf 'package domain\n\nimport t "time"\n\nvar T t.Time\n' > internal/domain/probe.go
-printf 'package infra\n\nimport "time"\n\nvar T = time.Now()\n' > internal/infra/probe.go
+printf 'package stock\n\nimport t "time"\n\nvar T t.Time\n' > internal/domain/stock/probe.go
+printf 'package stocksql\n\nimport "time"\n\nvar T = time.Now()\n' > internal/adapter/outbound/stocksql/probe.go
 expect 0 clean-go check
-printf 'var Now = t.Now\n' >> internal/domain/probe.go
+printf 'var Now = t.Now\n' >> internal/domain/stock/probe.go
 expect 1 clean-go check
 grep 'probe.go:6:.*forbidigo' "$tmp/output"
 
@@ -106,10 +106,10 @@ mv "$tmp/external" .clean-go.json
 expect 1 clean-go check
 grep -F 'example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
 # Go resolves the escape before constructing its import graph.
-printf '%s\n' 'package handler' '' 'import _ "example.com/shop/internal/infr\x61"' > "$tmp/shop/internal/handler/probe.go"
+printf '%s\n' 'package stockhttp' '' 'import _ "example.com/shop/internal/adapter/outbound/stocksq\x6c"' > "$tmp/shop/internal/adapter/inbound/stockhttp/probe.go"
 cd "$tmp/shop"
-rm internal/domain/probe.go
+rm internal/domain/stock/probe.go
 expect 1 clean-go check
-grep -F 'example.com/shop/internal/handler → example.com/shop/internal/infra' "$tmp/output"
+grep -F 'example.com/shop/internal/adapter/inbound/stockhttp → example.com/shop/internal/adapter/outbound/stocksql' "$tmp/output"
 
 sh "$root/scripts/failures.sh"
