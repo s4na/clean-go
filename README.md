@@ -49,7 +49,7 @@ rm internal/domain/probe.go
 
 ## lint の設定
 
-初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含めて直接 import を禁止します。
+初期設定では domain と usecase の `denyPackages` に `database/sql` と `net/http` を指定しています。サブパッケージも含め、直接・間接の両方の依存を禁止します。
 時刻の取得を外から渡したい場合は、domain の設定に `"forbid": ["time.Now"]` を追加します。別名で import しても検出し、`time.Time` 型は使えます。
 
 `clean-go config` は設計の検査に使う golangci-lint 設定をJSONで表示します。例えば、次の手順で設定の内容と形式を確認できます。
@@ -61,6 +61,26 @@ golangci-lint config verify -c "$tmp/lint.json"
 ```
 
 `clean-go check` は同じ設定を一時ファイルに書き、検査が終わると削除します。モジュール直下の `.golangci.yml`、`.golangci.yaml`、`.golangci.toml`、`.golangci.json` のいずれかがあれば、その設定でも別に検査します。設計の検査と通常の検査のどちらで違反が見つかっても失敗します。自動修正とレポートのファイル出力は無効にします。既存設定がなければ標準のリンターも実行します。
+
+## 違反経路を読む
+
+`check` は Go が読み込んだパッケージの import をたどり、外部モジュールを経由する依存も調べます。禁止した層やパッケージへの経路が複数ある場合、起点とルールごとに最短の経路を一つ表示します。同じ長さなら import パスの辞書順で選びます。
+
+[違反例](testdata/indirect) の domain では、プロフィールの表示名に shared の型を使っています。`clean-go check` を実行すると、次の経路が見つかります。
+
+```text
+layers.domain.denyPackages[database/sql]: example.com/indirect/domain → example.com/indirect/shared → database/sql
+```
+
+この例では、ニックネームを domain の型で表し、SQL の NULL との変換を infra に移すと依存を解消できます。`GOFLAGS=-tags=external clean-go check` で検査すると、別モジュールの `example.com/optional` を経由する経路が表示されます。
+
+[正常例](testdata/shop) では usecase が在庫取得の interface を定義し、infra が実装します。cmd が実装を渡すので、実行時にDBを使っても usecase から infra への import は発生しません。
+
+| 終了コード | 意味 |
+| --- | --- |
+| 0 | 検査に成功 |
+| 1 | 設計または lint の違反 |
+| 2 | 設定の不備、層の割り当て漏れや重複、対象なし、読み込みやツール実行の失敗 |
 
 ## 開発時の検証
 
