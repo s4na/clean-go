@@ -55,13 +55,14 @@ The defaults allow imports within each layer. The table shows which other layers
 
 ### Additional checks for production projects
 
+- [x] Use [exact directory and import matches](docs/configuration.md#assign-a-parent-package-and-its-children-to-different-layers) to separate a parent package from its implementations and to block a legacy import while allowing its successor.
 - [x] Use [layer-specific rules](docs/purity.md) to check access to clocks, random numbers, environment variables, files, and global variables.
 - [x] Define [public packages for each feature](docs/features.md) and detect direct imports of private packages from outside the feature.
 - [x] Check [type boundaries and dependency wiring](docs/contracts.md) for exposed database types, interface ownership, and where concrete types are instantiated.
 - [x] Enable [Google Go Style](docs/google-go.md) and general lint by default, even when the settings are omitted. Verify all four [option combinations](docs/configuration.md#configure-lint-checks) in `check` and `baseline`. Keep architecture rules active and document what to look for during code review.
 - [x] Use a [baseline](docs/baseline.md) to distinguish new violations from existing ones.
 - [x] Check the [Lean proofs](proofs/README.md) and compare the specifications with Go across all 64 three-layer graphs and all 4,096 four-vertex graphs.
-- [x] Use [mutation testing](scripts/mutation/README.md) to alter individual checks and detect all 25 registered mutations.
+- [x] Use [mutation testing](scripts/mutation/README.md) to alter individual checks and detect all 28 registered mutations.
 
 ## 6. First release checklist
 

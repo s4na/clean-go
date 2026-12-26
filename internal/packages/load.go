@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"os/exec"
-	"path"
 	"slices"
 	"strings"
 
@@ -108,24 +107,29 @@ func (g *Graph) assignLayers(c policy.Config) error {
 	names := slices.Sorted(maps.Keys(c.Layers))
 	var issues []error
 	for _, pkg := range slices.Sorted(maps.Keys(g.Layers)) {
+		dir := packageDir(pkg, c.Module)
 		var matches []string
 		for _, name := range names {
-			for _, dir := range c.Layers[name].Dirs {
-				base := path.Join(c.Module, dir)
-				if pkg == base || (dir != "." && strings.HasPrefix(pkg, base+"/")) {
-					matches = append(matches, name)
-					break
-				}
+			if c.Layers[name].Owns(dir) {
+				matches = append(matches, name)
 			}
 		}
 		switch len(matches) {
 		case 0:
-			issues = append(issues, fmt.Errorf("%s: no matching layer; add its directory to layers in %s", pkg, policy.Filename))
+			issues = append(issues, fmt.Errorf("%s: no matching layer; add its directory to dirs or exactDirs in %s", pkg, policy.Filename))
 		case 1:
 			g.Layers[pkg] = matches[0]
 		default:
-			issues = append(issues, fmt.Errorf("%s: multiple matching layers (%s); check dirs in %s", pkg, strings.Join(matches, ", "), policy.Filename))
+			issues = append(issues, fmt.Errorf("%s: multiple matching layers (%s); check dirs and exactDirs in %s", pkg, strings.Join(matches, ", "), policy.Filename))
 		}
 	}
 	return errors.Join(issues...)
+}
+
+// packageDir maps a package in the main module to a configuration path.
+func packageDir(pkg, module string) string {
+	if pkg == module {
+		return "."
+	}
+	return strings.TrimPrefix(pkg, module+"/")
 }

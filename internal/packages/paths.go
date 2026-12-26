@@ -18,6 +18,9 @@ func (v Violation) String() string {
 	if strings.HasPrefix(v.Rule, "features.") {
 		return fmt.Sprintf("%s: %s\n  Use a public package when importing from outside the feature.", v.Rule, strings.Join(v.Path, " → "))
 	}
+	if strings.Contains(v.Rule, ".denyExactPackages[") {
+		return fmt.Sprintf("%s: %s\n  Replace the last import in this path or use a version that no longer depends on the forbidden package.", v.Rule, strings.Join(v.Path, " → "))
+	}
 	return fmt.Sprintf("%s: %s\n  For example, define an interface in the consumer and inject its implementation from cmd.",
 		v.Rule, strings.Join(v.Path, " → "))
 }
@@ -55,7 +58,7 @@ func (g *Graph) Violations(c policy.Config) []Violation {
 				}
 				path := g.shortest(from, dist)
 				// A direct ban on another layer is already covered by allow.
-				if len(path) > 2 || (len(path) == 2 && key == "denyPackages") {
+				if len(path) > 2 || (len(path) == 2 && key != "denyLayers") {
 					result = append(result, Violation{
 						Rule: fmt.Sprintf("layers.%s.%s[%s]", layer, key, target),
 						Path: path,
@@ -68,6 +71,9 @@ func (g *Graph) Violations(c policy.Config) []Violation {
 		}
 		for _, target := range slices.Compact(slices.Sorted(slices.Values(rules.DenyPackages))) {
 			check("denyPackages", target, func(pkg string) bool { return pkg == target || strings.HasPrefix(pkg, target+"/") })
+		}
+		for _, target := range slices.Compact(slices.Sorted(slices.Values(rules.DenyExactPackages))) {
+			check("denyExactPackages", target, func(pkg string) bool { return pkg == target })
 		}
 	}
 	return result

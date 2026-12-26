@@ -55,13 +55,14 @@ Go のクリーンアーキテクチャで、どの層からどの層に依存�
 
 ### 実務で使うための追加検査
 
+- [x] [ディレクトリと import パスの完全一致](docs/configuration.ja.md#親と子のパッケージを別の層に割り当てる)を使い、親パッケージと配下の実装を別の層に分ける。旧版だけを禁止して後継版を許可する。
 - [x] [層ごとの制限](docs/purity.ja.md)で時刻、乱数、環境変数、ファイル操作、グローバル変数の使用を検査する。
 - [x] [機能の公開範囲](docs/features.ja.md)を定義し、機能の外から非公開パッケージに直接依存する箇所を検出する。
 - [x] [型の受け渡しと依存の組み立て](docs/contracts.ja.md)で、DB 型の露出、interface の定義元、具象型の生成場所を検査する。
 - [x] [Google Go Style](docs/google-go.ja.md) の検査と通常の lint は設定を省略しても既定で有効にする。`check` と `baseline` で[設定の組み合わせ](docs/configuration.ja.md#lint-の設定)を4通りとも検証する。設計ルールは常に適用し、コードレビューで確認する項目を整理する。
 - [x] [ベースライン](docs/baseline.ja.md)を使って、新しい違反と既存の違反を区別する。
 - [x] [Lean の証明](proofs/README.ja.md)を検査し、3層の全64通りと4頂点の全4,096通りで Go と照合する。
-- [x] [ミューテーションテスト](scripts/mutation/README.ja.md)で判定を変え、登録した25件をすべて検出する。
+- [x] [ミューテーションテスト](scripts/mutation/README.ja.md)で判定を変え、登録した28件をすべて検出する。
 
 ## 6. 初回リリースの完了条件
 

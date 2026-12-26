@@ -2,11 +2,8 @@ package policy
 
 import (
 	"fmt"
-	"io/fs"
 	"maps"
-	"regexp"
 	"slices"
-	"strings"
 )
 
 // A feature can span several layers. Public lists exact package directories,
@@ -16,28 +13,9 @@ type Feature struct {
 	Public []string `json:"public,omitempty"`
 }
 
-func containsDir(root, dir string) bool {
-	return dir == root || (root != "." && strings.HasPrefix(dir, root+"/"))
-}
-
 // Owns reports whether the module-relative package directory belongs to f.
 func (f Feature) Owns(dir string) bool {
-	for _, root := range f.Dirs {
-		if containsDir(root, dir) {
-			return true
-		}
-	}
-	return false
-}
-
-var featurePath = regexp.MustCompile(`^[a-zA-Z0-9_+./~-]+$`)
-
-func validFeaturePath(dir string) bool {
-	if dir == "." {
-		return true
-	}
-	// No element of an import path may end with a dot.
-	return fs.ValidPath(dir) && featurePath.MatchString(dir) && !strings.Contains(dir+"/", "./")
+	return inDirs(f.Dirs, dir)
 }
 
 func (c Config) validateFeatures() error {
@@ -52,7 +30,7 @@ func (c Config) validateFeatures() error {
 			return fmt.Errorf("features.%s needs a valid name and at least one directory in dirs", name)
 		}
 		for _, dir := range f.Dirs {
-			if !validFeaturePath(dir) {
+			if !validDirectory(dir) {
 				return fmt.Errorf("features.%s.dirs: invalid module-relative directory %q", name, dir)
 			}
 			for _, prev := range roots {
@@ -63,7 +41,7 @@ func (c Config) validateFeatures() error {
 			roots = append(roots, owner{name, dir})
 		}
 		for i, dir := range f.Public {
-			if !validFeaturePath(dir) || !f.Owns(dir) || slices.Contains(f.Public[:i], dir) {
+			if !validDirectory(dir) || !f.Owns(dir) || slices.Contains(f.Public[:i], dir) {
 				return fmt.Errorf("features.%s.public: specify a unique package inside dirs, got %q", name, dir)
 			}
 		}

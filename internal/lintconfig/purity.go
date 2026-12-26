@@ -16,11 +16,15 @@ func purity(c policy.Config) (forbid []map[string]string, globals bool, rules []
 	dirs := make(map[string][]string)
 	var globalDirs []string
 	for _, layer := range c.Layers {
+		if len(layer.Forbid) == 0 && !layer.ForbidGlobals {
+			continue
+		}
+		patterns := layerPaths(layer)
 		for _, id := range layer.Forbid {
-			dirs[id] = append(dirs[id], layer.Dirs...)
+			dirs[id] = append(dirs[id], patterns...)
 		}
 		if layer.ForbidGlobals {
-			globalDirs = append(globalDirs, layer.Dirs...)
+			globalDirs = append(globalDirs, patterns...)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(dirs)) {
@@ -52,15 +56,29 @@ func purity(c policy.Config) (forbid []map[string]string, globals bool, rules []
 	return forbid, len(globalDirs) != 0, rules
 }
 
-func paths(dirs []string) string {
-	slices.Sort(dirs)
+func layerPaths(layer policy.Layer) []string {
+	const file = `[^/]+\.go$`
 	var patterns []string
-	for _, dir := range slices.Compact(dirs) {
-		if dir == "." {
-			patterns = append(patterns, `[^/]+\.go$`)
-		} else {
-			patterns = append(patterns, regexp.QuoteMeta(dir)+"/")
+	add := func(dir string, exact bool) {
+		prefix := ""
+		if dir != "." {
+			prefix = regexp.QuoteMeta(dir) + "/"
 		}
+		if exact || dir == "." {
+			prefix += file
+		}
+		patterns = append(patterns, prefix)
 	}
-	return "^(" + strings.Join(patterns, "|") + ")"
+	for _, dir := range layer.Dirs {
+		add(dir, false)
+	}
+	for _, dir := range layer.ExactDirs {
+		add(dir, true)
+	}
+	return patterns
+}
+
+func paths(patterns []string) string {
+	slices.Sort(patterns)
+	return "^(" + strings.Join(slices.Compact(patterns), "|") + ")"
 }

@@ -23,10 +23,12 @@ type Config struct {
 }
 
 type Layer struct {
-	Dirs               []string `json:"dirs"`
+	Dirs               []string `json:"dirs,omitempty"`
+	ExactDirs          []string `json:"exactDirs,omitempty"`
 	Allow              []string `json:"allow"`
 	DenyLayers         []string `json:"denyLayers,omitempty"`
 	DenyPackages       []string `json:"denyPackages,omitempty"`
+	DenyExactPackages  []string `json:"denyExactPackages,omitempty"`
 	Forbid             []string `json:"forbid,omitempty"`
 	ForbidGlobals      bool     `json:"forbidGlobals,omitempty"`
 	InterfaceProviders []string `json:"interfaceProviders,omitempty"`
@@ -85,18 +87,11 @@ func Parse(data []byte, module string) (Config, error) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Layers)) {
 		layer := c.Layers[name]
-		if !namePattern.MatchString(name) || len(layer.Dirs) == 0 {
-			return Config{}, fmt.Errorf("layers.%s needs a valid name and at least one directory in dirs", name)
+		if !namePattern.MatchString(name) || len(layer.Dirs)+len(layer.ExactDirs) == 0 {
+			return Config{}, fmt.Errorf("layers.%s needs a valid name and at least one directory in dirs or exactDirs", name)
 		}
-		for _, dir := range layer.Dirs {
-			if !fs.ValidPath(dir) || strings.ContainsAny(dir, `\*?[]{}:$ `) {
-				return Config{}, fmt.Errorf("layers.%s.dirs: invalid module-relative directory %q", name, dir)
-			}
-		}
-		for _, pkg := range layer.DenyPackages {
-			if !fs.ValidPath(pkg) || pkg == "." || strings.ContainsAny(pkg, `\*?[]{}:$ `) {
-				return Config{}, fmt.Errorf("layers.%s.denyPackages: invalid import path %q", name, pkg)
-			}
+		if err := layer.validatePaths(name); err != nil {
+			return Config{}, err
 		}
 		for _, id := range layer.Forbid {
 			if !knownFunction(id) {
@@ -107,12 +102,12 @@ func Parse(data []byte, module string) (Config, error) {
 			return Config{}, fmt.Errorf("layers.%s.interfaceProviders requires localInterfaces", name)
 		}
 		for _, pkg := range layer.InterfaceProviders {
-			if !importPattern.MatchString(pkg) || !fs.ValidPath(pkg) || (pkg != c.Module && !strings.HasPrefix(pkg, c.Module+"/")) {
+			if !validImportPath(pkg) || (pkg != c.Module && !strings.HasPrefix(pkg, c.Module+"/")) {
 				return Config{}, fmt.Errorf("layers.%s.interfaceProviders: expected a module package, got %q", name, pkg)
 			}
 		}
 		for _, pkg := range layer.DenyTypes {
-			if !importPattern.MatchString(pkg) || !fs.ValidPath(pkg) || pkg == "." {
+			if !validImportPath(pkg) {
 				return Config{}, fmt.Errorf("layers.%s.denyTypes: invalid package %q", name, pkg)
 			}
 		}
@@ -129,6 +124,58 @@ func Parse(data []byte, module string) (Config, error) {
 		return Config{}, err
 	}
 	return c, c.ValidateDesign()
+}
+
+func validDirectory(dir string) bool {
+	return dir == "." || validImportPath(dir)
+}
+
+func validImportPath(pkg string) bool {
+	// No element of an import path may end with a dot.
+	return fs.ValidPath(pkg) && importPattern.MatchString(pkg) && !strings.Contains(pkg+"/", "./")
+}
+
+func (l Layer) validatePaths(name string) error {
+	for _, field := range []struct {
+		key       string
+		paths     []string
+		directory bool
+	}{
+		{"dirs", l.Dirs, true},
+		{"exactDirs", l.ExactDirs, true},
+		{"denyPackages", l.DenyPackages, false},
+		{"denyExactPackages", l.DenyExactPackages, false},
+	} {
+		for _, path := range field.paths {
+			if field.directory {
+				if !validDirectory(path) {
+					return fmt.Errorf("layers.%s.%s: invalid module-relative directory %q", name, field.key, path)
+				}
+			} else if !validImportPath(path) {
+				return fmt.Errorf("layers.%s.%s: invalid import path %q", name, field.key, path)
+			}
+		}
+	}
+	return nil
+}
+
+// Owns reports whether the module-relative package directory belongs to l.
+// An exact entry never changes how a recursive entry in any layer matches.
+func (l Layer) Owns(dir string) bool {
+	return slices.Contains(l.ExactDirs, dir) || inDirs(l.Dirs, dir)
+}
+
+func inDirs(dirs []string, dir string) bool {
+	for _, root := range dirs {
+		if containsDir(root, dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsDir(root, dir string) bool {
+	return dir == root || (root != "." && strings.HasPrefix(dir, root+"/"))
 }
 
 // AllowsImport defines the direct layer rule for both depguard and the

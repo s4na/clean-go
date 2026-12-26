@@ -21,6 +21,13 @@ func TestRejectInvalidSettings(t *testing.T) {
 		{`"one":{"dirs":["."],"forbid":["rand.Int"]}`, "rand.Int"},
 		{`"one":{"dirs":["."],"forbidGlobals":"true"}`, "forbidGlobals"},
 		{`"one":{"dirs":["../another"]}`, "../another"},
+		{`"one":{"exactDirs":[]}`, "exactDirs"},
+		{`"one":{"exactDirs":["../api"]}`, "layers.one.exactDirs"},
+		{`"one":{"exactDirs":["api/..."]}`, "invalid module-relative directory"},
+		{`"one":{"dirs":["api"],"denyExactPackages":["example.org/legacy#"]}`, "invalid import path"},
+		{`"one":{"exactDirs":["api/*"]}`, "layers.one.exactDirs"},
+		{`"one":{"dirs":["api"],"denyExactPackages":["."]}`, "layers.one.denyExactPackages"},
+		{`"one":{"dirs":["api"],"denyExactPackages":["example.org/legacy$"]}`, "layers.one.denyExactPackages"},
 		{`"one":{"dirs":["."],"allow":["two"]},"two":{"dirs":["b"],"allow":["one"]}`, "one → two → one"},
 	} {
 		_, err := Parse([]byte(`{"module":"shop","layers":{`+tt.layers+`}}`), "shop")
@@ -66,6 +73,30 @@ func TestOptionalChecksRequireBooleans(t *testing.T) {
 			if _, err := Parse([]byte(data), "shop"); err == nil || !strings.Contains(err.Error(), key) {
 				t.Errorf("%s=%s: expected error naming the option, got %v", key, value, err)
 			}
+		}
+	}
+}
+
+func TestLayerDirectories(t *testing.T) {
+	c, err := Parse([]byte(`{
+		"module":"shop",
+		"layers":{
+			"contract":{"exactDirs":["api","."],"dirs":["models"]},
+			"storage":{"exactDirs":["api/store"],"denyExactPackages":["example.org/legacy"]}
+		}
+	}`), "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	layer := c.Layers["contract"]
+	for _, dir := range []string{".", "api", "models", "models/items"} {
+		if !layer.Owns(dir) {
+			t.Errorf("missing directory %q", dir)
+		}
+	}
+	for _, dir := range []string{"api/store", "models2", "other"} {
+		if layer.Owns(dir) {
+			t.Errorf("unexpected directory %q", dir)
 		}
 	}
 }

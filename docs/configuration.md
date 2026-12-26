@@ -8,9 +8,11 @@
 | --- | --- |
 | `module` | Module path from the target `go.mod` |
 | `layers.<name>.dirs` | Array of module-relative directories, including their descendants. The special value `.` covers only files at the module root. |
+| `layers.<name>.exactDirs` | Module-relative directories. Each entry matches only the package in that directory. |
 | `allow` | Other layers this layer may import directly. Layer rules always permit imports within a layer. |
 | `denyLayers` | Layers this layer must never reach, even through other layers or external modules |
 | `denyPackages` | Forbidden import paths, including their subpackages |
+| `denyExactPackages` | Exact import paths forbidden as direct or indirect dependencies |
 | `forbid` | Standard library functions forbidden in this layer, such as `["time.Now", "os.Getenv"]` |
 | `forbidGlobals` | Set to `true` to restrict package-level variable declarations. |
 | `denyTypes` | Import paths whose types cannot appear in declarations, including types from subpackages |
@@ -23,6 +25,32 @@
 | `buildTags` | Top-level array of build tags, such as `["production"]` |
 
 The [default configuration](../PLAN.md) defines five layers — domain, usecase, inbound, outbound, and cmd. You can omit directories for unused layers. Every package in the target module must match exactly one layer.
+
+### Assign a parent package and its children to different layers
+
+Suppose `api/ports` defines an interface and `api/ports/memory` implements it. The following configuration lets `usecase` import `api/ports` and blocks imports of `api/ports/memory`. The `cmd` layer wires them together.
+
+```json
+{
+  "module": "example.com/shop",
+  "layers": {
+    "ports": {"exactDirs": ["api/ports"], "allow": []},
+    "memory": {"dirs": ["api/ports/memory"], "allow": ["ports"]},
+    "usecase": {
+      "dirs": ["internal/usecase"],
+      "allow": ["ports"],
+      "denyExactPackages": ["example.org/price"]
+    },
+    "cmd": {"dirs": ["cmd"], "allow": ["usecase", "ports", "memory"]}
+  }
+}
+```
+
+Use `exactDirs` alone or alongside `dirs`. Assign child packages separately. Putting `api/ports` in `dirs` here would assign `api/ports/memory` to two layers. clean-go reports the overlap even when one path is more specific.
+
+The `usecase` layer can import `example.org/price/v3`. If that package imports `example.org/price`, the check fails. To ban both paths, put `example.org/price` in `denyPackages`.
+
+This example draws on Portainer ([zlib license](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/LICENSE)), which separates [interfaces](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/dataservices/interface.go#L95-L100) from [implementations in child packages](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/dataservices/edgestack/edgestack.go#L1-L26) and [blocks an old import while allowing its successor](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/.golangci.yaml#L76-L81).
 
 ### Restrict imports between features
 

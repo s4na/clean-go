@@ -2,6 +2,7 @@ package packages
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,5 +62,34 @@ func TestDependencyInversion(t *testing.T) {
 	}
 	if got := g.Violations(c); len(got) > 0 {
 		t.Fatalf("the interface owner does not import the implementation: %v", got)
+	}
+}
+
+func TestExactPackagePaths(t *testing.T) {
+	const legacy = "example.org/legacy"
+	c := policy.Config{Layers: map[string]policy.Layer{
+		"app": {DenyExactPackages: []string{legacy, legacy}},
+	}}
+	g := Graph{
+		Layers: map[string]string{"direct": "app", "indirect": "app", "modern": "app"},
+		Imports: map[string][]string{
+			"direct":       {legacy},
+			"indirect":     {"bridge", legacy + "/v3"},
+			"modern":       {legacy + "/v3", legacy + "2"},
+			"bridge":       {legacy},
+			legacy:         nil,
+			legacy + "/v3": nil,
+			legacy + "2":   nil,
+		},
+	}
+	got := g.Violations(c)
+	want := [][]string{{"direct", legacy}, {"indirect", "bridge", legacy}}
+	if len(got) != len(want) {
+		t.Fatalf("unexpected exact package paths: %v", got)
+	}
+	for i, v := range got {
+		if v.Rule != "layers.app.denyExactPackages[example.org/legacy]" || !slices.Equal(v.Path, want[i]) {
+			t.Errorf("unexpected exact package path %d: %v", i, v)
+		}
 	}
 }

@@ -25,10 +25,17 @@ func Depguard(c policy.Config) map[string]any {
 			for _, dir := range c.Layers[to].Dirs {
 				deny = append(deny, denyImport(path.Join(c.Module, dir), dir != ".", desc)...)
 			}
+			for _, dir := range c.Layers[to].ExactDirs {
+				deny = append(deny, denyImport(path.Join(c.Module, dir), false, desc)...)
+			}
 		}
 		for _, pkg := range layer.DenyPackages {
 			desc := fmt.Sprintf("%s must not depend on %s", from, pkg)
 			deny = append(deny, denyImport(pkg, true, desc)...)
+		}
+		for _, pkg := range layer.DenyExactPackages {
+			desc := fmt.Sprintf("%s must not depend on %s", from, pkg)
+			deny = append(deny, denyImport(pkg, false, desc)...)
 		}
 		if len(deny) == 0 {
 			continue
@@ -36,6 +43,9 @@ func Depguard(c policy.Config) map[string]any {
 		var files []string
 		for _, dir := range layer.Dirs {
 			files = append(files, goFiles(dir))
+		}
+		for _, dir := range layer.ExactDirs {
+			files = append(files, path.Join("${base-path}", dir, "*.go"))
 		}
 		// golangci-lint lowercases rule names and disallows dots in them.
 		rules[fmt.Sprintf("layer-%d", i+1)] = map[string]any{"files": files, "deny": deny}

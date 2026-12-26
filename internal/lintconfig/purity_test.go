@@ -15,9 +15,9 @@ func TestLayerSideEffects(t *testing.T) {
 	c, err := policy.Parse([]byte(`{
 		"module": "example.com/shop",
 		"layers": {
-			"domain": {"dirs":["domain","core.v2"],"forbid":["time.Now","math/rand.Int","os.Getenv","os.Open"],"forbidGlobals":true},
-			"infra": {"dirs":["domain2","coreXv2"],"forbid":["math/rand/v2.Int","os.OpenFile","os.Getenv"]},
-			"root": {"dirs":["."],"forbid":["time.Sleep"]}
+			"domain": {"dirs":["domain","core.v2"],"exactDirs":["api.v2"],"forbid":["time.Now","math/rand.Int","os.Getenv","os.Open"],"forbidGlobals":true},
+			"infra": {"dirs":["domain2","coreXv2","api.v2/http","apiXv2"],"forbid":["math/rand/v2.Int","os.OpenFile","os.Getenv"]},
+			"root": {"exactDirs":["."],"forbid":["time.Sleep"]}
 		}
 	}`), "example.com/shop")
 	if err != nil {
@@ -77,7 +77,11 @@ func F() { _ = time.Now(); _ = v2.Int(); _ = clock.Time{}; clock.Sleep(0); _ = o
 	write("coreXv2/ok.go", "package other\nimport \"math/rand\"\nvar Count = rand.Int()\n")
 	write("domain2/ok.go", "package infra\nimport \"time\"\nvar Clock = time.Now\n")
 	write("app.go", "package app\nimport \"os\"\nvar Env = os.Getenv\n")
+	write("api.v2/http/ok.go", "package http\nimport \"time\"\nvar Now = time.Now\n")
+	write("apiXv2/ok.go", "package other\nimport \"time\"\nvar Now = time.Now\n")
 	run(0)
+
+	write("api.v2/bad.go", "package api\nimport \"time\"\nvar Now = time.Now\n")
 
 	write("domain/sub/bad.go", `package sub
 import ( t "time"; r "math/rand"; env "os" )
@@ -101,13 +105,13 @@ func F() {
 	out := run(1)
 	for _, want := range []string{
 		"domain/sub/bad.go:3:", "domain/sub/bad.go:5:", "domain/sub/bad.go:6:", "domain/sub/bad.go:7:",
-		"core.v2/bad.go:3:", "domain2/bad.go:4:", "domain2/bad.go:5:", "domain2/bad.go:6:", "root_bad.go:3:",
+		"core.v2/bad.go:3:", "domain2/bad.go:4:", "domain2/bad.go:5:", "domain2/bad.go:6:", "root_bad.go:3:", "api.v2/bad.go:3:",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in\n%s", want, out)
 		}
 	}
-	if strings.Count(out, "(forbidigo)") != 8 || strings.Count(out, "(gochecknoglobals)") != 1 {
+	if strings.Count(out, "(forbidigo)") != 9 || strings.Count(out, "(gochecknoglobals)") != 2 {
 		t.Fatalf("unexpected diagnostics\n%s", out)
 	}
 }

@@ -130,3 +130,34 @@ func TestDefaultAdapterRoots(t *testing.T) {
 		t.Fatalf("expected both cross-adapter imports to fail: %v", got)
 	}
 }
+
+func TestParentPackageLayer(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod":               "module example.org/shop\n\ngo 1.27.4\n",
+		"api/ports.go":         "package api\n",
+		"api/storage/store.go": "package storage\nimport _ \"example.org/shop/api\"\n",
+		"app/items.go":         "package app\nimport _ \"example.org/shop/api\"\nimport _ \"example.org/shop/api/storage\"\n",
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{
+		"ports":   {ExactDirs: []string{"api"}},
+		"storage": {Dirs: []string{"api/storage"}, Allow: []string{"ports"}},
+		"app":     {Dirs: []string{"app"}, Allow: []string{"ports"}},
+	}}
+	g, err := Load(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := g.Violations(c)
+	if len(got) != 1 || got[0].Rule != "layers.app.allow" ||
+		!slices.Equal(got[0].Path, []string{module + "/app", module + "/api/storage"}) {
+		t.Fatalf("only the nested implementation is forbidden: %v", got)
+	}
+	delete(c.Layers, "storage")
+	if _, err := Load(c, env); err == nil || !strings.Contains(err.Error(), "api/storage: no matching layer") {
+		t.Fatalf("expected unassigned child: %v", err)
+	}
+	c.Layers["other"] = policy.Layer{Dirs: []string{"api"}}
+	if _, err := Load(c, env); err == nil || !strings.Contains(err.Error(), "api: multiple matching layers (other, ports)") {
+		t.Fatalf("exact match hid an overlap: %v", err)
+	}
+}
