@@ -3,7 +3,6 @@ package packages
 import (
 	"go/ast"
 	"go/types"
-	"slices"
 	"strings"
 
 	"github.com/s4na/clean-go/internal/policy"
@@ -44,7 +43,7 @@ func (g *Graph) inspectContracts(c policy.Config, pkg string, file *ast.File, in
 					return
 				}
 				path := owner.Pkg().Path()
-				if _, local := g.Layers[path]; local && path != pkg && !slices.Contains(rules.InterfaceProviders, path) {
+				if _, local := g.Layers[path]; local && path != pkg && !rules.AllowsInterface(path, owner.Name()) {
 					add(expr.Pos(), "layers."+layer+".localInterfaces", "define the methods you need from "+path+"."+owner.Name()+" in "+pkg)
 				}
 			})

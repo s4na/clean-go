@@ -9,7 +9,7 @@ Go 1.27.4 と golangci-lint v2.16.0 を用意し、両方を `PATH` に追加し
 ```sh
 go version
 golangci-lint version --short
-go install github.com/s4na/clean-go@f00555556534
+go install github.com/s4na/clean-go@a01e99e3de51
 bin=$(go env GOBIN)
 export PATH="${bin:-$(go env GOPATH)/bin}:$PATH"
 clean-go --help

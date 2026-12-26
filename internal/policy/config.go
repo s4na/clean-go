@@ -4,6 +4,7 @@ package policy
 import (
 	"encoding/json/v2"
 	"fmt"
+	"go/token"
 	"io/fs"
 	"maps"
 	"regexp"
@@ -101,9 +102,13 @@ func Parse(data []byte, module string) (Config, error) {
 		if len(layer.InterfaceProviders) != 0 && !layer.LocalInterfaces {
 			return Config{}, fmt.Errorf("layers.%s.interfaceProviders requires localInterfaces", name)
 		}
-		for _, pkg := range layer.InterfaceProviders {
+		for _, provider := range layer.InterfaceProviders {
+			pkg, typeName, named := strings.Cut(provider, "#")
 			if !validImportPath(pkg) || (pkg != c.Module && !strings.HasPrefix(pkg, c.Module+"/")) {
-				return Config{}, fmt.Errorf("layers.%s.interfaceProviders: expected a module package, got %q", name, pkg)
+				return Config{}, fmt.Errorf("layers.%s.interfaceProviders: expected a module package, got %q", name, provider)
+			}
+			if named && (typeName == "_" || !token.IsIdentifier(typeName)) {
+				return Config{}, fmt.Errorf("layers.%s.interfaceProviders: expected an interface name after # in %q", name, provider)
 			}
 		}
 		for _, pkg := range layer.DenyTypes {
@@ -176,6 +181,12 @@ func inDirs(dirs []string, dir string) bool {
 
 func containsDir(root, dir string) bool {
 	return dir == root || (root != "." && strings.HasPrefix(dir, root+"/"))
+}
+
+// AllowsInterface matches the defining package, optionally narrowed to one
+// declared name. Neither form extends to subpackages.
+func (l Layer) AllowsInterface(pkg, name string) bool {
+	return slices.Contains(l.InterfaceProviders, pkg) || slices.Contains(l.InterfaceProviders, pkg+"#"+name)
 }
 
 // AllowsImport defines the direct layer rule for both depguard and the

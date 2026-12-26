@@ -38,10 +38,18 @@ func New(p model.Port) model.Text {
 - `denyTypes` follows the return type alias to `database/sql.NullString`. If a missing value differs from an empty string, for example, convert the result to a type that captures that distinction in the business domain.
 - `constructIn` flags `infra.NewStore()`. Move connection selection and dependency wiring into cmd.
 
+## Share one interface
+
+To share only `model.Port`, keep `"localInterfaces": true` and add `"interfaceProviders": ["example.org/shop/model#Port"]` to the app layer above. Other interfaces in model still trigger findings. The example now reports just the database type and the constructor.
+
+Use the package path and name from the original declaration, even when the caller uses a type alias. For a generic interface, omit the type arguments. To allow every interface in model, use `"interfaceProviders": ["example.org/shop/model"]`. Both forms apply only to the configured layer and exclude subpackages. The `allow` and `denyTypes` checks still apply.
+
+For example, Portainer’s `edgestacks` package ([zlib license](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/LICENSE)) uses both [`dataservices.DataStore`](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/http/handler/edgestacks/handler.go#L20-L28) and [`dataservices.EndpointService`](https://github.com/portainer/portainer/blob/8c2f7164747030c85ad0e183810e32e4cea38861/api/http/handler/edgestacks/endpoints.go#L11-L19). In a project with this layout, appending `#EndpointService` to the package path lets you share that smaller interface while still flagging inputs that require the entire store.
+
 ## What each rule checks
 
 - `denyTypes` covers the specified import paths and their subpackages. It checks parameters, results, struct fields, and other parts of package-level function, method, and type declarations, including unexported declarations. It follows type aliases, type arguments, and exported fields of wrapper types. It skips uses confined to function bodies and the types of package variables. To forbid the dependency itself, use `denyPackages`.
-- `localInterfaces` flags interfaces defined in another package of the same module when used as parameters, fields, or embedded types. It also checks parameters of callbacks and anonymous interface methods. It excludes standard library types such as `io.Reader`, types from external modules, uses confined to return types, and type parameter constraints. To share a protocol, add `"interfaceProviders": ["example.org/shop/model"]` to the app layer. The exception applies only to the exact package listed, excluding its subpackages.
+- `localInterfaces` flags interfaces defined in another package of the same module when used as parameters, fields, or embedded types. It also checks parameters of callbacks and anonymous interface methods. It excludes standard library types such as `io.Reader`, types from external modules, uses confined to return types, and type parameter constraints.
 - Set `constructIn` on the layer that contains the implementation. Code can construct its types in that layer and the layers you list. The rule checks named struct literals, the built-in `new`, and direct calls to package functions whose first result is the struct or a pointer to it. The function name must be `New` or `Open`, or start with either followed by an uppercase letter or digit. The rule skips methods, calls through function variables, and functions that return an interface as their first result.
 
 clean-go uses `go list -compiled -export` and `go/types` only when you enable one of these checks. It analyzes production code selected by the current build settings. If compilation fails, the check stops and returns exit status 2.

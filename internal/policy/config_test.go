@@ -100,3 +100,40 @@ func TestLayerDirectories(t *testing.T) {
 		}
 	}
 }
+
+func TestInterfaceProviders(t *testing.T) {
+	const layers = `{"module":"shop","layers":{"app":{"dirs":["app"],"localInterfaces":true,"interfaceProviders":[`
+	parse := func(entries string) (Config, error) {
+		return Parse([]byte(layers+entries+`]}}}`), "shop")
+	}
+	for _, entry := range []string{
+		"shop#", "#Reader", "shop#_", "shop#type", "shop#Reader#", "shop#ports.Reader",
+		"shop#Reader[T]", "shop#*", "shop/../other#Reader", "shopx/ports#Reader",
+	} {
+		if _, err := parse(`"` + entry + `"`); err == nil || !strings.Contains(err.Error(), "layers.app.interfaceProviders") {
+			t.Errorf("invalid provider %q: %v", entry, err)
+		}
+	}
+	c, err := parse(`"shop#Reader","shop/ports#Writer","shop/ports#Δ","shop/shared"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layer := c.Layers["app"]
+	for _, tc := range []struct {
+		pkg, name string
+		want      bool
+	}{
+		{"shop", "Reader", true},
+		{"shop/ports", "Writer", true},
+		{"shop/ports", "Δ", true},
+		{"shop/ports", "Reader", false},
+		{"shop/ports", "WriterTo", false},
+		{"shop/ports/sub", "Writer", false},
+		{"shop/shared", "Reader", true},
+		{"shop/shared/sub", "Reader", false},
+	} {
+		if got := layer.AllowsInterface(tc.pkg, tc.name); got != tc.want {
+			t.Errorf("permission for %s.%s = %t, want %t", tc.pkg, tc.name, got, tc.want)
+		}
+	}
+}
