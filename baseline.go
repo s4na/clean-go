@@ -133,7 +133,9 @@ func (r *report) at(pos token.Position, rule, detail string) error {
 	return nil
 }
 
-func (r *report) lintJSON(data []byte, found bool) error {
+// Variant runs use JSON even without a baseline, so every finding can
+// carry the same build label and type errors cannot count as violations.
+func (r *report) lintJSON(data []byte, found bool, build string) error {
 	var result struct {
 		Issues []struct {
 			FromLinter, Text string
@@ -148,9 +150,22 @@ func (r *report) lintJSON(data []byte, found bool) error {
 	}
 	for _, issue := range result.Issues {
 		if issue.FromLinter == "typecheck" {
-			return fmt.Errorf("typecheck: %s: %s", issue.Pos, issue.Text)
+			// Compiler messages can quote source literals, including SQL.
+			return fmt.Errorf("typecheck: %s: run go build ./... with the same build settings to see compiler errors", issue.Pos)
 		}
-		if err := r.at(issue.Pos, issue.FromLinter, issue.Text); err != nil {
+		if build != "" && (!issue.Pos.IsValid() || issue.Pos.Filename == "" || issue.Text == "" ||
+			(issue.FromLinter != "forbidigo" && issue.FromLinter != "gochecknoglobals")) {
+			return errors.New("unexpected or incomplete diagnostic from the build variant linters")
+		}
+		rule := issue.FromLinter
+		if build != "" {
+			rule += " (" + build + ")"
+		}
+		if r == nil {
+			fmt.Fprintln(os.Stderr, diagnostic.Finding{At: issue.Pos, Rule: rule, Detail: issue.Text})
+			continue
+		}
+		if err := r.at(issue.Pos, rule, issue.Text); err != nil {
 			return err
 		}
 	}

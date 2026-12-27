@@ -53,7 +53,7 @@ List exact directive names without the first `//` in `requireReasons`. Add a sec
 
 A reason needs at least one Unicode letter. Arguments and numbers alone do not count. clean-go never executes commands from comments. Reviewers decide whether the reason makes sense. The [core build](development.md) supports package and SQL checks and rejects `requireReasons`.
 
-## Check dependency paths and types in selected builds
+## Check architecture rules in selected builds
 
 Add `buildVariants` at the top level of `.clean-go.json`. It works independently of `source`. For example, on Linux/amd64 with cgo off and no custom tags, run `clean-go check` with these settings to check two additional builds.
 
@@ -85,7 +85,8 @@ Suppose `domain.Save` takes a `shared.Text`. The following examples show why the
 Now suppose only `use_linux.go` imports `shared` from `domain`, and only `db_windows.go` imports `db` from `shared`. Neither build contains the whole path. Combining edges would produce a false alarm. Each build gets its own graph, shortest paths and compiler exports.
 
 - Specify `goos` and `goarch` from `go tool dist list -json`. Each entry defaults to `cgo: false` and no custom tags. Its tags replace both the top-level tags and those from `GOFLAGS`. Other flags still apply. A cgo build may require a target C compiler and libraries.
-- In CI, list only the combinations you ship that the active build misses. For N entries, clean-go checks the platform list once and runs N additional sequential `go list -deps` calls. Only [type rules](contracts.md) require `-compiled -export`. Reuse Go's build cache. The source scan runs once and lint runs only for the active build.
+- In CI, list only the combinations you ship that the active build misses. clean-go validates the OS, architecture and cgo combination for the active build and every entry against Go's supported targets. For N entries it runs N additional sequential `go list -deps` calls for the graphs. These calls use `-compiled -export` only for [type rules](contracts.md). Reuse Go's build cache.
+- [Prohibited functions and globals](purity.md) require one extra golangci-lint run per applicable build. The example above needs none. The source scan runs once. Project lint, standard linters, Google Go Style and depguard run only for the active build.
 - The active build keeps its original diagnostics. Additional builds include the platform, cgo and sorted tags in the rule and [baseline](baseline.md). Duplicate entries are rejected. Repeating the active build as an entry counts it separately. Keep the same active settings and list in CI and when generating a baseline.
 - Unsupported targets, empty builds and loading or type errors stop the check with exit code 2. No partial baseline is written to stdout. Unlisted combinations, tests and runtime behavior are outside these graph and type checks. No cross-compiled binary is executed.
 

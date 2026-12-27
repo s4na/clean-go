@@ -97,3 +97,47 @@ func TestBuildFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidActivePlatform(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod":  "module example.org/shop\n\ngo 1.27.4\n",
+		"shop.go": "package shop\n",
+	})
+	c := policy.Config{Module: module, Layers: map[string]policy.Layer{"app": {Dirs: []string{"."}}}}
+	for _, target := range [][]string{
+		{"GOOS=linux", "GOARCH=badarch", "CGO_ENABLED=0"},
+		{"GOOS=linux", "GOARCH=amd64 ", "CGO_ENABLED=0"},
+		{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=1"},
+	} {
+		if _, err := CheckBuilds(c, append(env, target...)); err == nil || !strings.Contains(err.Error(), "unsupported active build") {
+			t.Errorf("expected invalid active target %v to fail, got %v", target, err)
+		}
+	}
+}
+
+func TestSelectPurityBuilds(t *testing.T) {
+	env := project(t, map[string]string{
+		"go.mod":          "module example.org/shop\n\ngo 1.27.4\n",
+		"domain/item.go":  "package domain\n",
+		"domain/clock.go": "//go:build clock\n\npackage domain\nimport t \"time\"\nfunc Save(){ _ = t.Now }\n",
+		"other/time.go":   "package other\nimport _ \"time\"\n",
+		"api/state.go":    "//go:build state\n\npackage api\nvar State int\n",
+	})
+	env = append(env, "GOFLAGS=-mod=readonly -tags=clock")
+	c := policy.Config{Module: module, BuildTags: []string{"state"}, Layers: map[string]policy.Layer{
+		"domain": {Dirs: []string{"domain"}, Forbid: []string{"time.Now"}},
+		"other":  {Dirs: []string{"other"}},
+		"api":    {Dirs: []string{"api"}, ForbidGlobals: true},
+	}, BuildVariants: []policy.BuildVariant{
+		{GOOS: "linux", GOARCH: "amd64"},
+		{GOOS: "linux", GOARCH: "amd64", BuildTags: []string{"state"}},
+		{GOOS: "linux", GOARCH: "amd64", BuildTags: []string{"clock"}},
+	}}
+	got, err := CheckBuilds(c, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.EqualFunc(got.PurityBuilds, c.BuildVariants[1:], func(a, b policy.BuildVariant) bool { return a.String() == b.String() }) {
+		t.Fatalf("expected only state and clock builds to run linters, got %v", got.PurityBuilds)
+	}
+}

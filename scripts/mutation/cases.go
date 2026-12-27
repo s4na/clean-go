@@ -8,6 +8,16 @@ type mutation struct {
 
 var cases = []mutation{
 	{
+		id: "skip-global-only-build", file: "internal/packages/variants.go", test: "TestSelectPurityBuilds",
+		before: `if rules.ForbidGlobals {`, after: `if rules.ForbidGlobals && len(rules.Forbid) > 0 {`,
+		assertion: "expected only state and clock builds to run linters",
+	},
+	{
+		id: "trust-active-platform", file: "internal/packages/variants.go", test: "TestInvalidActivePlatform",
+		before: `if !supported(current) {`, after: `if len(variants) != 0 && !supported(current) {`,
+		assertion: "expected invalid active target",
+	},
+	{
 		id: "ignore-grouped-sql", file: "internal/source/sql.go", test: "TestInspectSQL",
 		before: `switch v := ast.Unparen(e).(type) {`, after: `switch v := e.(type) {`,
 		assertion: "SQL findings for",

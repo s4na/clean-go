@@ -15,12 +15,23 @@ type Output struct {
 // Generate builds the architecture rules. Set standard to include the
 // standard golangci-lint linters in the same invocation.
 func Generate(c policy.Config, standard bool) (Output, error) {
+	return generate(c, standard, Depguard(c))
+}
+
+// VariantPurity uses the tags from the build environment. The graph already
+// enforces imports, so no depguard or project linters are needed here.
+func VariantPurity(c policy.Config) (Output, error) {
+	c.BuildTags = nil
+	return generate(c, false, nil)
+}
+
+func generate(c policy.Config, standard bool, imports map[string]any) (Output, error) {
 	settings := map[string]any{}
 	exclusions := map[string]any{"generated": "disable"}
 	var enable []string
-	if rules := Depguard(c); rules != nil {
+	if imports != nil {
 		enable = append(enable, "depguard")
-		settings["depguard"] = rules
+		settings["depguard"] = imports
 	}
 	forbidden, globals, rules := purity(c)
 	if len(forbidden) != 0 {

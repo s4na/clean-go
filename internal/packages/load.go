@@ -33,10 +33,6 @@ type Graph struct {
 
 // Load uses the same build tags and environment as the lint run.
 func Load(c policy.Config, env []string) (*Graph, error) {
-	return load(c, env, len(c.BuildTags) != 0)
-}
-
-func load(c policy.Config, env []string, overrideTags bool) (*Graph, error) {
 	args := []string{"list", "-deps"}
 	fields := "ImportPath,Imports,Module,GoFiles,CgoFiles"
 	needsTypes, needsTags := c.NeedsTypes(), c.NeedsTags()
@@ -50,15 +46,18 @@ func load(c policy.Config, env []string, overrideTags bool) (*Graph, error) {
 		args = append(args, "-compiled", "-export")
 	}
 	args = append(args, "-json="+fields)
-	if overrideTags {
+	if len(c.BuildTags) != 0 {
 		args = append(args, "-tags="+strings.Join(c.BuildTags, ","))
 	}
 	cmd := exec.Command("go", append(args, "./...")...)
 	cmd.Env = env
 	out, err := cmd.Output()
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && len(exit.Stderr) != 0 {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok && len(exit.Stderr) != 0 {
+			// With -export, compiler errors may include source literals.
+			if needsTypes {
+				return nil, fmt.Errorf("go list: cannot load type information; run go list -deps -compiled -export ./... with the same build settings: %w", err)
+			}
 			return nil, fmt.Errorf("go list: %s", strings.TrimSpace(string(exit.Stderr)))
 		}
 		return nil, fmt.Errorf("go list: %w", err)

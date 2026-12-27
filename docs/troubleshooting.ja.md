@@ -32,6 +32,8 @@ layers.domain.denyPackages[database/sql]: example.com/indirect/domain → exampl
 | `cycle in allowed layers` | 表示された経路の `allow` を見直します。必要なら呼び出し側に interface を定義します。 |
 | `depguard` | 報告された行の import を確認します。DB 固有の変換などを outbound へ移します。 |
 | `forbidigo` | 現在時刻を呼び出し側から渡します。 |
+| `unsupported active build` または `unsupported build` | `go env GOOS GOARCH CGO_ENABLED` と追加条件を `go tool dist list -json` で確認し、OS、CPU、cgo の組み合わせを修正します。 |
+| `cannot load type information` または `typecheck` | ソースの文字列がコンパイラのエラーに含まれる場合があるため、型情報取得時のエラーや lint の JSON に含まれる型エラーは全文を表示しません。手元で同じ OS、CPU、cgo、タグを指定し、診断にある Go コマンドを実行してください。 |
 | `go list` | モジュールのルート、依存の取得状況、対象の OS とビルドタグを確認します。 |
 | `unsupported golangci-lint` | `golangci-lint version --short` が `2.16.0` になるように `PATH` を確認します。 |
 

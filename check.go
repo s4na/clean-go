@@ -40,7 +40,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 		return 0, fmt.Errorf("source checks: %w", err)
 	}
 	findings := append(results.Findings, extra...)
-	code, err := runLinters(c, generated, project, env, tmp, snapshot)
+	code, err := runLinters(c, generated, project, env, tmp, snapshot, results.PurityBuilds)
 	if err != nil {
 		return 0, err
 	}
@@ -70,7 +70,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 	return code, nil
 }
 
-func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string, snapshot *report) (int, error) {
+func runLinters(c policy.Config, generated lintconfig.Output, project string, env []string, tmp string, snapshot *report, variants []policy.BuildVariant) (int, error) {
 	var code int
 	run := func(file string, data []byte, tags []string) error {
 		if data != nil {
@@ -79,7 +79,7 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 				return err
 			}
 		}
-		status, err := lint(file, env, tmp, tags, snapshot)
+		status, err := lint(file, env, tmp, tags, snapshot, "")
 		code = max(code, status)
 		return err
 	}
@@ -102,6 +102,23 @@ func runLinters(c policy.Config, generated lintconfig.Output, project string, en
 			return 0, err
 		}
 	}
+	if len(variants) > 0 {
+		purity, err := lintconfig.VariantPurity(c)
+		if err != nil {
+			return 0, err
+		}
+		file := filepath.Join(tmp, "purity.json")
+		if err := os.WriteFile(file, purity.Data, 0600); err != nil {
+			return 0, err
+		}
+		for _, v := range variants {
+			status, err := lint(file, packages.BuildEnv(env, v), tmp, nil, snapshot, v.String())
+			if err != nil {
+				return 0, fmt.Errorf("build %s: %w", v, err)
+			}
+			code = max(code, status)
+		}
+	}
 	return code, nil
 }
 
@@ -119,13 +136,15 @@ func requireLint() error {
 	return nil
 }
 
-func lint(file string, env []string, tmp string, tags []string, snapshot *report) (int, error) {
+func lint(file string, env []string, tmp string, tags []string, snapshot *report, build string) (int, error) {
 	// Reserve a distinct status for findings. A tool failure may also exit 1.
 	args := []string{"run", "-c", file, "--fix=false", "--modules-download-mode=readonly",
 		"--issues-exit-code=42", "--show-stats=false", "--color=never"}
 	output := "text"
-	if snapshot != nil {
+	if snapshot != nil || build != "" {
 		output = "json"
+	}
+	if snapshot != nil {
 		args = append(args, "--max-issues-per-linter=0", "--max-same-issues=0", "--uniq-by-line=false",
 			"--new=false", "--new-from-rev=", "--new-from-merge-base=", "--new-from-patch=", "--whole-files=false",
 			"--path-mode=abs", "--path-prefix=")
@@ -148,15 +167,19 @@ func lint(file string, env []string, tmp string, tags []string, snapshot *report
 	out, err := cmd.Output()
 	clean := func(data []byte) string { return strings.ReplaceAll(string(data), tmp, "<clean-go>") }
 	fmt.Fprint(os.Stderr, clean(diagnostics.Bytes()))
-	if snapshot == nil {
+	if output == "text" {
 		fmt.Fprint(os.Stderr, clean(out))
 	}
-	var exit *exec.ExitError
-	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 42) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exit.ExitCode() != 42) {
 		return 0, fmt.Errorf("golangci-lint run: %w", err)
 	}
-	if snapshot != nil {
-		return 0, snapshot.lintJSON(out, err != nil)
+	if output == "json" {
+		if parseErr := snapshot.lintJSON(out, err != nil, build); parseErr != nil {
+			return 0, parseErr
+		}
+		if snapshot != nil {
+			return 0, nil
+		}
 	}
 	if err != nil {
 		return 1, nil
