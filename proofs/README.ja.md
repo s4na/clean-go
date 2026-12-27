@@ -18,6 +18,7 @@ go run ./proofs
 ```text
 proofs/Design.lean: 64 graphs agree
 proofs/Shortest.lean: 4096 graphs agree
+proofs/Shortest.lean variants: 64 graphs agree
 ```
 
 個別のグラフの結果は次のコマンドで確認できます。警告もエラーとして扱うため、未完の証明が残っていると検査に失敗します。
@@ -25,6 +26,7 @@ proofs/Shortest.lean: 4096 graphs agree
 ```sh
 lean -DwarningAsError=true --run proofs/Design.lean
 lean -DwarningAsError=true --run proofs/Shortest.lean
+lean -DwarningAsError=true --run proofs/Shortest.lean variants
 ```
 
 ## 層の設計とパッケージの依存
@@ -51,3 +53,11 @@ lean -DwarningAsError=true --run proofs/Shortest.lean
 さらに各グラフで、`0` から `3/v3` への直接の import を追加し、`denyExactPackages` の判定を照合します。`3/v3` は何も import しないため、`3` までの距離と最初の依存先は変わりません。
 
 どちらのグラフも、出発点ごとに上記の頂点順で自分以外の行き先を並べ、辺の有無を番号の下位ビットから順に割り当てます。証明の対象は Lean の仕様です。Go のコード全体、設定の読み込み、パッケージの分類、診断文の正しさは証明の対象外です。
+
+## ビルド条件を分けて判定する
+
+[Shortest.lean](Shortest.lean) の `allClear_iff` は、選択したビルドごとに `finite_none` を適用します。頂点一覧がグラフ全体を含み、出発点が禁止対象の外にあるとします。検査で違反がないことと、全ビルドで禁止対象までの1辺以上の経路がなく、かつ型の違反もないことが同値だと示します。経路上のすべての辺は同じビルドに属します。
+
+下位3ビットで最初のビルドの `0 → 1`、`1 → 2`、型違反の有無を順に表し、次の3ビットで2番目のビルドを表します。全64通りで [Results.Add](../internal/packages/variants.go) と Lean の違反の有無を照合します。番号17には違反がありません。辺を混ぜると長さ2の経路を誤検出することも、Lean の二つの例で確認します。
+
+証明には型違反の有無を入力として渡します。Go のファイル選択、コンパイラ、型の解決、CLI、ベースラインは証明の対象外です。実際のファイル選択と型別名は [Go のテスト](../internal/packages/variants_test.go)で検査します。選択していないビルドについては保証しません。

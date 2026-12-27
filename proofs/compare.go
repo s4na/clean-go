@@ -9,38 +9,41 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/s4na/clean-go/internal/diagnostic"
 	"github.com/s4na/clean-go/internal/packages"
 	"github.com/s4na/clean-go/internal/policy"
 )
 
 func main() {
 	for _, spec := range []struct {
-		file   string
-		count  int
-		result func(int) string
+		command string
+		count   int
+		result  func(int) string
 	}{
 		{"proofs/Design.lean", 64, design},
 		{"proofs/Shortest.lean", 4096, shortest},
+		{"proofs/Shortest.lean variants", 64, variants},
 	} {
-		cmd := exec.Command("lean", "-DwarningAsError=true", "--run", spec.file)
+		args := append([]string{"-DwarningAsError=true", "--run"}, strings.Fields(spec.command)...)
+		cmd := exec.Command("lean", args...)
 		cmd.Stderr = os.Stderr
 		out, err := cmd.Output()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, spec.file, err)
+			fmt.Fprintln(os.Stderr, spec.command, err)
 			os.Exit(1)
 		}
 		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 		if len(lines) != spec.count {
-			fmt.Fprintf(os.Stderr, "%s: got %d rows, expected %d\n", spec.file, len(lines), spec.count)
+			fmt.Fprintf(os.Stderr, "%s: got %d rows, expected %d\n", spec.command, len(lines), spec.count)
 			os.Exit(1)
 		}
 		for i, line := range lines {
 			if got := spec.result(i); got != line {
-				fmt.Fprintf(os.Stderr, "%s graph %d: Lean %q, Go %q\n", spec.file, i, line, got)
+				fmt.Fprintf(os.Stderr, "%s graph %d: Lean %q, Go %q\n", spec.command, i, line, got)
 				os.Exit(1)
 			}
 		}
-		fmt.Printf("%s: %d graphs agree\n", spec.file, len(lines))
+		fmt.Printf("%s: %d graphs agree\n", spec.command, len(lines))
 	}
 }
 
@@ -111,4 +114,26 @@ func shortestResult(mask int, g packages.Graph, c policy.Config) string {
 		}
 	}
 	return fmt.Sprintf("%d %d %s", mask, len(path)-1, path[1])
+}
+
+// Each build contributes two possible imports and one type finding.
+// Keep the graph and the reported type independent, as in allClear.
+func variants(mask int) string {
+	c := policy.Config{Layers: map[string]policy.Layer{"source": {DenyPackages: []string{"2"}}}}
+	var results packages.Results
+	for i, build := range []string{"", "second"} {
+		bits := mask >> (3 * i)
+		g := packages.Graph{Layers: map[string]string{"0": "source"}, Imports: map[string][]string{"0": nil, "1": nil, "2": nil}}
+		if bits&1 != 0 {
+			g.Imports["0"] = []string{"1"}
+		}
+		if bits&2 != 0 {
+			g.Imports["1"] = []string{"2"}
+		}
+		if bits&4 != 0 {
+			g.Findings = []diagnostic.Finding{{Rule: "layers.source.denyTypes[2]"}}
+		}
+		results.Add(c, &g, build)
+	}
+	return fmt.Sprintf("%d %t", mask, len(results.Findings)+len(results.Violations) == 0)
 }

@@ -74,7 +74,7 @@ var cases = []mutation{
 	},
 	{
 		id: "ignore-single-tag", file: "internal/packages/load.go", test: "TestLoadGraph",
-		before: `if len(c.BuildTags) != 0 {`, after: `if len(c.BuildTags) > 1 {`,
+		before: `len(c.BuildTags) != 0`, after: `len(c.BuildTags) > 1`,
 		assertion: "layers: map[",
 	},
 	{

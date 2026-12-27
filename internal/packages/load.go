@@ -33,6 +33,10 @@ type Graph struct {
 
 // Load uses the same build tags and environment as the lint run.
 func Load(c policy.Config, env []string) (*Graph, error) {
+	return load(c, env, len(c.BuildTags) != 0)
+}
+
+func load(c policy.Config, env []string, overrideTags bool) (*Graph, error) {
 	args := []string{"list", "-deps"}
 	fields := "ImportPath,Imports,Module,GoFiles,CgoFiles"
 	needsTypes, needsTags := c.NeedsTypes(), c.NeedsTags()
@@ -46,7 +50,7 @@ func Load(c policy.Config, env []string) (*Graph, error) {
 		args = append(args, "-compiled", "-export")
 	}
 	args = append(args, "-json="+fields)
-	if len(c.BuildTags) != 0 {
+	if overrideTags {
 		args = append(args, "-tags="+strings.Join(c.BuildTags, ","))
 	}
 	cmd := exec.Command("go", append(args, "./...")...)

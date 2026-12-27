@@ -53,9 +53,45 @@ Windows だけで使う import は、Linux でビルドすると見落とすこ�
 
 理由には、漢字や英字などを少なくとも1文字含めます。文字の判定には Unicode の分類を使います。指示の引数や数字だけでは理由になりません。clean-go はコメント内のコマンドを実行しません。理由が妥当かどうかはレビューで判断します。[コア版](development.ja.md)ではパッケージと SQL を検査でき、`requireReasons` を指定すると設定エラーになります。
 
+## 指定したビルド条件ごとに依存経路と型を検査する
+
+`.clean-go.json` の最上位に `buildVariants` を追加します。`source` とは独立して使えます。例えば、Linux/amd64 で cgo を無効にし、独自のタグを付けずに次の設定で `clean-go check` を実行すると、通常のビルドに加えて2通りの条件を検査します。
+
+```json
+{
+  "module": "example.org/shop",
+  "googleStyle": false,
+  "generalLint": false,
+  "layers": {
+    "domain": {"dirs":["domain"], "allow":["shared"], "denyPackages":["example.org/shop/db"], "denyTypes":["example.org/shop/db"]},
+    "shared": {"dirs":["shared"], "allow":["db"]},
+    "db": {"dirs":["db"]}
+  },
+  "buildVariants": [
+    {"goos":"windows", "goarch":"amd64"},
+    {"goos":"linux", "goarch":"amd64", "buildTags":["licensed"]}
+  ]
+}
+```
+
+`domain.Save` の引数を `shared.Text` とします。宣言が同じでも、次のようにビルド条件で検査結果が変わります。
+
+| ビルド条件 | 選ばれるコード | 検査結果 |
+| --- | --- | --- |
+| Linux、タグなし | `type Text = string` | どちらのルールにも違反しない |
+| Windows/amd64 | `shared/db_windows_amd64.go` が `db` を import し、`type Text = db.Text` と宣言 | `domain → shared → db` の経路と `Save` の引数の型が違反 |
+| Linux、`licensed` あり | `shared` は `//go:build linux && licensed` のファイルだけで `db` を import し、別名の参照先は `string` のまま | 依存経路だけが違反 |
+
+別の例として、`domain` が `shared` を import するのは `use_linux.go` だけで、`shared` が `db` を import するのは `db_windows.go` だけとします。どちらのビルドでも経路は途中で切れます。辺を混ぜて誤検出しないように、グラフ、最短経路、コンパイラが出力する型情報をビルドごとに分けます。
+
+- `go tool dist list -json` にある `goos` と `goarch` を指定します。各項目の既定値は `cgo: false`、独自のタグなしです。追加条件のタグは、最上位のタグと `GOFLAGS` のタグを置き換えます。ほかのフラグは引き継ぎます。cgo を有効にすると、対象環境用の C コンパイラやライブラリが必要になる場合があります。
+- CI では出荷対象のうち通常のビルドで検査できない組み合わせだけを列挙します。N 件追加すると、対応環境の一覧を1回確認し、`go list -deps` を追加で N 回、順番に実行します。`-compiled -export` が必要なのは[型のルール](contracts.ja.md)を使う場合だけです。Go のビルドキャッシュを再利用してください。`source` の走査は1回で、lint は通常のビルドでのみ実行します。
+- 通常のビルドでは従来の診断を維持します。追加条件の OS、CPU、cgo、並べ替えたタグはルール名と[ベースライン](baseline.ja.md)に含めます。追加条件同士の重複は設定エラーです。通常のビルドと同じ条件を追加すると別件として数えます。CI とベースラインの作成時は、通常のビルド条件も追加条件もそろえてください。
+- 未対応の環境、対象が空のビルド、読み込みや型検査のエラーがあれば終了コード 2 で中止します。途中までのベースラインは標準出力に書きません。列挙していない条件、テストコード、実行時の動作は依存経路と型の検査対象外です。別環境向けのバイナリは実行しません。
+
 ## 対象範囲と検査結果
 
-生成した Go ファイルも含め、OS やビルドタグを問わず検査します。ファイル名が `.` または `_` で始まるファイル、シンボリックリンク、入れ子のモジュール、隠しディレクトリ、`vendor`、`dist`、`node_modules` は除きます。`_test.go` は指示の理由だけを検査します。依存経路と型の検査は引き続き現在のビルド条件に従います。
+生成した Go ファイルも含め、OS やビルドタグを問わず検査します。ファイル名が `.` または `_` で始まるファイル、シンボリックリンク、入れ子のモジュール、隠しディレクトリ、`vendor`、`dist`、`node_modules` は除きます。`_test.go` は指示の理由だけを検査します。依存経路と型は、既定では現在のビルド条件で検査します。
 
 通常の `clean-go check` は、未使用の許可や例外を含め、違反があれば終了コード 1 を返します。[ベースライン](baseline.ja.md)を指定した場合は、新しい違反があるときだけ 1 を返します。設定が不正な場合や、構文エラーなどで検査できない場合は終了コード 2 を返します。
 

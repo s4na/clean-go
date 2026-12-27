@@ -25,6 +25,7 @@
 | `source` | 最上位で指定する任意の設定。ビルド条件を問わず[直接の import、SQL の配置、指示コメントを検査](source.ja.md) |
 | `googleStyle` | テストを含む Google Go Style の検査を最上位で指定。既定値は `true` |
 | `generalLint` | プロジェクトの lint 設定または標準リンターによる検査を最上位で指定。既定値は `true` |
+| `buildVariants` | 最上位で指定する[依存経路と型の追加ビルド条件](source.ja.md)の配列。lint は通常のビルドのみ |
 | `buildTags` | 設定の最上位で指定するビルドタグの配列。例は `["production"]` |
 
 [初期設定](../PLAN.ja.md) には domain、usecase、inbound、outbound、cmd の5層があります。使わない層のディレクトリは作らずに済みます。検査対象の各パッケージは必ず一つの層に割り当てます。

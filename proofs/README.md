@@ -18,6 +18,7 @@ The [comparison program](compare.go) checks the proofs in each file and runs the
 ```text
 proofs/Design.lean: 64 graphs agree
 proofs/Shortest.lean: 4096 graphs agree
+proofs/Shortest.lean variants: 64 graphs agree
 ```
 
 To inspect the results for individual graphs, run each file directly. The commands treat warnings as errors, so an unfinished proof fails the check.
@@ -25,6 +26,7 @@ To inspect the results for individual graphs, run each file directly. The comman
 ```sh
 lean -DwarningAsError=true --run proofs/Design.lean
 lean -DwarningAsError=true --run proofs/Shortest.lean
+lean -DwarningAsError=true --run proofs/Shortest.lean variants
 ```
 
 ## Layer design and package dependencies
@@ -51,3 +53,11 @@ The comparison with [Graph.Violations](../internal/packages/paths.go) covers all
 For each graph, the comparison also checks `denyExactPackages` after adding a direct import of `3/v3` from `0`. The new package imports nothing, so the distance and first hop to `3` must stay the same.
 
 Both comparisons use the vertex order given above. For each source in order, list every destination except the source itself. Starting with the least significant bit of the graph number, each bit indicates whether the corresponding edge exists. The proofs cover the Lean specifications. The full Go implementation, configuration loading, package classification, and diagnostic wording remain outside their scope.
+
+## Keep builds separate
+
+In [Shortest.lean](Shortest.lean), `allClear_iff` applies `finite_none` to each selected build. Assume the vertex list covers the graph and the start is outside the target set. The result is clean exactly when every build has no positive-length route to the target and no type finding. The same build supplies every edge of a route.
+
+For two builds, the low three bits per build indicate `0 → 1`, `1 → 2` and a type finding. The next three bits describe the second build. [Results.Add](../internal/packages/variants.go) and Lean agree on the clean/violation decision for all 64 masks. Mask 17 is clean. Combining its edges would give a spurious path of length two, as checked by the two Lean examples.
+
+The proof takes the type finding as input. It does not verify Go's file selection, compiler, type resolution, CLI or baseline. The [Go tests](../internal/packages/variants_test.go) exercise real build selections and aliases. No result covers unselected builds.

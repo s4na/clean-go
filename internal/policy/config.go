@@ -18,13 +18,14 @@ import (
 const Filename = ".clean-go.json"
 
 type Config struct {
-	GoogleStyle bool               `json:"googleStyle"`
-	GeneralLint bool               `json:"generalLint"`
-	Module      string             `json:"module"`
-	Layers      map[string]Layer   `json:"layers"`
-	BuildTags   []string           `json:"buildTags,omitempty"`
-	Features    map[string]Feature `json:"features,omitempty"`
-	Source      *Source            `json:"source,omitempty"`
+	GoogleStyle   bool               `json:"googleStyle"`
+	GeneralLint   bool               `json:"generalLint"`
+	Module        string             `json:"module"`
+	Layers        map[string]Layer   `json:"layers"`
+	BuildTags     []string           `json:"buildTags,omitempty"`
+	BuildVariants []BuildVariant     `json:"buildVariants,omitempty"`
+	Features      map[string]Feature `json:"features,omitempty"`
+	Source        *Source            `json:"source,omitempty"`
 }
 
 type Layer struct {
@@ -79,14 +80,17 @@ func Parse(data []byte, module string) (Config, error) {
 		return json.Unmarshal(raw, dest)
 	})
 	// Explicit [] means a package can import no peers. Reject null in
-	// source rules without changing older settings that accept null.
-	sourceValues := json.UnmarshalFromFunc(func(d *jsontext.Decoder, _ any) error {
+	// source and variant rules without changing older settings that accept null.
+	strictValues := json.UnmarshalFromFunc(func(d *jsontext.Decoder, _ any) error {
+		if d.PeekKind() == 'n' && jsontext.Pointer("/buildVariants").Contains(d.StackPointer()) {
+			return fmt.Errorf("omit an optional buildVariants setting instead of using null")
+		}
 		if d.PeekKind() == 'n' && jsontext.Pointer("/source").Contains(d.StackPointer()) {
 			return fmt.Errorf("omit an optional source setting instead of using null")
 		}
 		return errors.ErrUnsupported
 	})
-	opts := json.WithUnmarshalers(json.JoinUnmarshalers(booleans, sourceValues))
+	opts := json.WithUnmarshalers(json.JoinUnmarshalers(booleans, strictValues))
 	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true), opts); err != nil {
 		return Config{}, err
 	}
@@ -100,6 +104,9 @@ func Parse(data []byte, module string) (Config, error) {
 		if !tagPattern.MatchString(tag) {
 			return Config{}, fmt.Errorf("invalid buildTags entry %q", tag)
 		}
+	}
+	if err := validateVariants(c.BuildVariants); err != nil {
+		return Config{}, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Layers)) {
 		layer := c.Layers[name]

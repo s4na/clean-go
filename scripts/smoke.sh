@@ -29,6 +29,47 @@ diagnostics() (
     expect 1 clean-go check
     grep -F 'example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
     sh "$root/scripts/failures.sh"
+
+    # The API stays the same. Only the tagged alias exposes SQL via the
+    # replaced module. A different tag set must not consume its baseline.
+    cat > shared/text.go <<'GO'
+//go:build !external
+
+package shared
+
+type OptionalText struct {
+    String string
+    Valid bool
+}
+GO
+    cat > .clean-go.json <<'JSON'
+{
+  "module": "example.com/indirect",
+  "googleStyle": false, "generalLint": false,
+  "layers": {
+    "domain": {"dirs":["domain"], "allow":["shared"], "denyPackages":["database/sql"], "denyTypes":["database/sql"]},
+    "shared": {"dirs":["shared"]}
+  },
+  "buildVariants": [{"goos":"linux", "goarch":"amd64", "buildTags":["external"]}]
+}
+JSON
+    expect 1 clean-go check
+    grep -F 'denyTypes[database/sql] (linux/amd64 cgo=false tags=[external])' "$tmp/output"
+    grep -F 'domain → example.com/indirect/shared → example.com/optional → database/sql' "$tmp/output"
+    clean-go baseline > "$tmp/baseline.json"
+    expect 0 clean-go check --baseline "$tmp/baseline.json"
+    grep -F '0 new, 2 known, 0 resolved' "$tmp/output"
+    sed 's/\["external"\]/["other","external"]/' .clean-go.json > "$tmp/changed"
+    mv "$tmp/changed" .clean-go.json
+    expect 1 clean-go check --baseline "$tmp/baseline.json"
+    grep -F '2 new, 0 known, 2 resolved' "$tmp/output"
+    printf '//go:build external\n\npackage shared\nvar _ Missing\n' > shared/broken.go
+    expect 2 clean-go check
+    grep -F 'build linux/amd64 cgo=false tags=[external,other]' "$tmp/output"
+    got=0
+    clean-go baseline > "$tmp/incomplete" 2> "$tmp/output" || got=$?
+    test "$got" = 2
+    test ! -s "$tmp/incomplete"
 )
 
 case "${1:-all}" in
