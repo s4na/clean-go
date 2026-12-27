@@ -74,7 +74,7 @@ jobs:
 
           ## Scope
 
-          Dependency paths and types cover production packages in the active build and any listed build variants. Lint runs only for the active build. Optional source checks cover other build variants and can require explanations in test files. Reviewers still decide where business logic belongs.
+          Dependency paths, types, prohibited functions and globals cover production packages in the active build and listed build variants. Project lint and Google Go Style run only for the active build. Optional source checks cover other build variants and can require explanations in test files. Reviewers still decide where business logic belongs.
 
           [Getting started](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.md) · [日本語](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/getting-started.ja.md)
           EOF

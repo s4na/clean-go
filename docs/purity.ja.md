@@ -35,6 +35,14 @@ func Expired(deadline, now time.Time) bool {
 
 `clean-go check` は指定したディレクトリとその配下を検査します。`.` だけはモジュール直下のファイルに限ります。`clean-go config` で生成された golangci-lint の設定を確認できます。
 
+## 追加のビルド条件で検査する
+
+[`buildVariants`](source.ja.md) を使うと、上のルールを追加条件にも適用します。例えば `internal/domain/clock_windows.go` だけに `var Clock = time.Now` がある場合、Windows を追加すると禁止関数の参照とグローバル変数の2件が見つかります。通常版とコア版の両方で動作します。
+
+- `forbid` を設定した層のパッケージが対象の関数のパッケージを直接 import する場合か、`forbidGlobals` を設定した層のパッケージが選ばれた場合に限り、追加の lint を実行します。両方に該当しても1回です。
+- 対象は通常の設計用 lint と同じく `./...` の本番コードです。追加条件では `forbidigo` と `gochecknoglobals` のうち設定したものだけを使います。リンターによる型情報の読み込みが発生する場合があります。
+- 追加条件ごとに指摘を区別します。更新後に初めて見つかった違反は、[ベースライン](baseline.ja.md)を更新する前に確認してください。型エラーで検査できない場合は終了コード 2 で停止します。
+
 ## 関数を指定する
 
 `forbid` の要素は `import パス.関数名` の形式で書きます。例えば、コードで `import r "math/rand/v2"` と書いた場合も、指定する名前は `math/rand/v2.IntN` です。大文字と小文字を区別します。未対応の名前や正規表現を指定すると、設定エラーになります。

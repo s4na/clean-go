@@ -25,7 +25,7 @@
 | `source` | Optional top-level [rules for direct imports, SQL placement and directive explanations](source.md) across build variants |
 | `googleStyle` | Top-level switch for Google Go Style checks, including tests. Defaults to `true`. |
 | `generalLint` | Top-level switch for the project’s lint configuration or the standard linters. Defaults to `true`. |
-| `buildVariants` | Optional top-level list of [additional builds for paths and types](source.md). Lint uses the active build only. |
+| `buildVariants` | Optional top-level list of [additional builds](source.md) for paths, types, prohibited functions and globals. |
 | `buildTags` | Top-level array of build tags, such as `["production"]` |
 
 The [default configuration](../PLAN.md) defines five layers — domain, usecase, inbound, outbound, and cmd. You can omit directories for unused layers. Every package in the target module must match exactly one layer.

@@ -19,7 +19,63 @@ expect() {
     fi
 }
 
+variant_purity() (
+    mkdir -p "$tmp/purity/domain"
+    cd "$tmp/purity"
+    printf 'module example.org/shop\n\ngo 1.27.4\n' > go.mod
+    printf 'package domain\n' > domain/item.go
+    cat > .clean-go.json <<'JSON'
+{
+  "module": "example.org/shop",
+  "generalLint": false, "googleStyle": false,
+  "layers": {"domain":{"dirs":["domain"], "forbid":["time.Now"], "forbidGlobals":true}},
+  "buildTags": ["regular"],
+  "buildVariants": [{"goos":"linux", "goarch":"amd64"}]
+}
+JSON
+    # A tagless additional build must clear both configured and inherited tags.
+    export GOFLAGS="${GOFLAGS:-} -tags=inherited"
+    cat > domain/clock_linux.go <<'GO'
+//go:build !regular && !inherited && !cgo
+
+package domain
+import clock "time"
+var Cache int
+func Save() { _ = clock.Now }
+GO
+    cp go.mod "$tmp/orig-mod"
+    expect 1 clean-go check
+    grep -F 'forbidigo (linux/amd64 cgo=false tags=[])' "$tmp/output"
+    grep -F 'gochecknoglobals (linux/amd64 cgo=false tags=[])' "$tmp/output"
+    clean-go baseline > "$tmp/known"
+    expect 0 clean-go check --baseline "$tmp/known"
+    grep -F '0 new, 2 known, 0 resolved' "$tmp/output"
+
+    sed 's/"goarch":"amd64"/"goarch":"amd64","buildTags":["paid"]/' .clean-go.json > "$tmp/paid"
+    mv "$tmp/paid" .clean-go.json
+    expect 1 clean-go check --baseline "$tmp/known"
+    grep -F '2 new, 0 known, 2 resolved' "$tmp/output"
+    grep -F 'forbidigo (linux/amd64 cgo=false tags=[paid])' "$tmp/output"
+
+    printf '//go:build paid\n\npackage domain\nconst bad int = "SELECT private_field FROM demo"\n' > domain/broken.go
+    expect 2 clean-go check
+    grep -F 'build linux/amd64 cgo=false tags=[paid]: typecheck' "$tmp/output"
+    if grep -q 'private_field' "$tmp/output"; then exit 1; fi
+    got=0
+    clean-go baseline > "$tmp/partial" 2> "$tmp/output" || got=$?
+    test "$got" = 2
+    if grep -q 'private_field' "$tmp/output"; then exit 1; fi
+    test ! -s "$tmp/partial"
+    rm domain/broken.go
+    printf 'package domain\nimport "time"\nfunc Save(time.Time) {}\n' > domain/clock_linux.go
+    expect 0 clean-go check --baseline "$tmp/known"
+    grep -F '0 new, 0 known, 2 resolved' "$tmp/output"
+    cmp go.mod "$tmp/orig-mod"
+    test ! -e go.sum
+)
+
 diagnostics() (
+    variant_purity
     cp -R "$root/testdata/indirect" "$tmp/indirect"
     cd "$tmp/indirect"
     expect 1 clean-go check
@@ -63,12 +119,14 @@ JSON
     mv "$tmp/changed" .clean-go.json
     expect 1 clean-go check --baseline "$tmp/baseline.json"
     grep -F '2 new, 0 known, 2 resolved' "$tmp/output"
-    printf '//go:build external\n\npackage shared\nvar _ Missing\n' > shared/broken.go
+    printf '//go:build external\n\npackage shared\nconst bad int = "SELECT private_field FROM demo"\n' > shared/broken.go
     expect 2 clean-go check
     grep -F 'build linux/amd64 cgo=false tags=[external,other]' "$tmp/output"
+    if grep -q 'private_field' "$tmp/output"; then exit 1; fi
     got=0
     clean-go baseline > "$tmp/incomplete" 2> "$tmp/output" || got=$?
     test "$got" = 2
+    if grep -q 'private_field' "$tmp/output"; then exit 1; fi
     test ! -s "$tmp/incomplete"
 )
 

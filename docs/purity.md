@@ -35,6 +35,14 @@ Set `forbid` and `forbidGlobals` on individual layers under `layers` in `.clean-
 
 `clean-go check` inspects the specified directories and their descendants. The special path `.` covers only files at the module root. To inspect the generated golangci-lint configuration, run `clean-go config`.
 
+## Check additional builds
+
+[`buildVariants`](source.md) applies the same rules to additional builds. Suppose only `internal/domain/clock_windows.go` declares `var Clock = time.Now`. Adding Windows exposes two violations, a prohibited function reference and a global variable. Both the regular and core binaries check these rules.
+
+- An additional lint run needs either a direct import of the prohibited function's package in a layer with `forbid`, or a selected package in a layer with `forbidGlobals`. Even if both apply, the build needs just one run.
+- As with the active architecture lint run, the scope is production code in `./...`. Only the configured subset of `forbidigo` and `gochecknoglobals` runs on additional builds. The linters may load type information.
+- Findings are distinct per additional build. Review newly detected violations before updating the [baseline](baseline.md). A type error that prevents the check stops the command with exit code 2.
+
 ## Specify functions
 
 Use the form `import/path.Function` for each entry in `forbid`. For instance, use `math/rand/v2.IntN` even if the code declares `import r "math/rand/v2"`. Names are case-sensitive. Unsupported names and regular expressions cause configuration errors.

@@ -32,6 +32,8 @@ In the [inventory example](../testdata/shop), availability defines the inventory
 | `cycle in allowed layers` | Review `allow` along the reported path. Consider defining an interface in the calling package. |
 | `depguard` | Check the import on the reported line. Move database-specific conversions to the outbound layer. |
 | `forbidigo` | Have the caller supply the current time. |
+| `unsupported active build` or `unsupported build` | Compare `go env GOOS GOARCH CGO_ENABLED` and the additional builds with `go tool dist list -json`. Correct the OS, architecture or cgo setting. |
+| `cannot load type information` or `typecheck` | Compiler errors can quote source literals, so clean-go omits full errors from export loading and type errors from lint JSON. Run the suggested Go command locally with the same OS, architecture, cgo and tags. |
 | `go list` | Check the module root, available dependencies, target OS, and build tags. |
 | `unsupported golangci-lint` | Check that `golangci-lint version --short` prints `2.16.0`. Adjust your `PATH` if necessary. |
 

@@ -21,11 +21,11 @@ func TestRejectIncompleteReports(t *testing.T) {
 		{`{"Issues":[{"FromLinter":"typecheck","Text":"broken package"}]}`, true},
 		{`{"Issues":[{"FromLinter":"x","Pos":{"Filename":"../outside.go","Line":2}}]}`, true},
 	} {
-		if err := new(report).lintJSON([]byte(tc.data), tc.found); err == nil {
+		if err := new(report).lintJSON([]byte(tc.data), tc.found, ""); err == nil {
 			t.Errorf("accepted %q, found %t", tc.data, tc.found)
 		}
 	}
-	if err := new(report).lintJSON([]byte(`{"Issues":[]}`), false); err != nil {
+	if err := new(report).lintJSON([]byte(`{"Issues":[]}`), false, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -51,7 +51,7 @@ func B() {
 		}
 		data := fmt.Sprintf(`{"Issues":[{"FromLinter":"forbidigo","Text":"avoid println","Pos":{"Filename":%q,"Line":%d,"Column":2}}]}`, file, line)
 		r := new(report)
-		if err := r.lintJSON([]byte(data), true); err != nil {
+		if err := r.lintJSON([]byte(data), true, ""); err != nil {
 			t.Fatal(err)
 		}
 		if len(r.messages) != 1 || !strings.HasPrefix(r.messages[0], "code.go:") {
@@ -79,7 +79,7 @@ func TestLintModuleDirective(t *testing.T) {
 	}
 	data := []byte(`{"Issues":[{"FromLinter":"gomoddirectives","Text":"exclude directive is not allowed","Pos":{"Filename":"go.mod","Line":3,"Column":1}}]}`)
 	r := new(report)
-	if err := r.lintJSON(data, true); err != nil {
+	if err := r.lintJSON(data, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.issues) != 1 || r.issues[0].Source != directive {
@@ -105,5 +105,18 @@ const q = "SELECT 1" "SELECT private_column FROM payroll"
 	err := new(report).at(pos, "source.packages", "unexpected dependency")
 	if err == nil || err.Error() != "read baseline source hidden.go:4:8: hidden.go:6:22: cannot parse Go source" {
 		t.Fatalf("expected physical positions without source text, got %v", err)
+	}
+}
+
+func TestRejectIncompleteVariantDiagnostics(t *testing.T) {
+	for _, issue := range []string{
+		`{}`,
+		`{"FromLinter":"forbidigo","Text":"no location"}`,
+		`{"FromLinter":"other","Text":"unexpected rule","Pos":{"Filename":"file.go","Line":1}}`,
+	} {
+		data := []byte(`{"Issues":[` + issue + `]}`)
+		if err := (*report)(nil).lintJSON(data, true, "linux/amd64"); err == nil {
+			t.Errorf("accepted invalid build variant issue %s", issue)
+		}
 	}
 }
