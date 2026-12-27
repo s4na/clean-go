@@ -31,7 +31,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 	if err != nil {
 		return 0, err
 	}
-	graph, err := packages.Load(c, env)
+	results, err := packages.CheckBuilds(c, env)
 	if err != nil {
 		return 0, errors.New(strings.ReplaceAll(err.Error(), tmp, "<clean-go>"))
 	}
@@ -39,7 +39,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 	if err != nil {
 		return 0, fmt.Errorf("source checks: %w", err)
 	}
-	findings := append(graph.Findings, extra...)
+	findings := append(results.Findings, extra...)
 	code, err := runLinters(c, generated, project, env, tmp, snapshot)
 	if err != nil {
 		return 0, err
@@ -54,7 +54,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 				return 0, err
 			}
 		}
-		for _, v := range graph.Violations(c) {
+		for _, v := range results.Violations {
 			snapshot.add(baseline.Issue{Rule: v.Rule, Detail: strings.Join(v.Path, " → ")}, v.String())
 		}
 		return snapshot.finish(c.Module)
@@ -63,7 +63,7 @@ func check(c policy.Config, generated lintconfig.Output, project string, snapsho
 		fmt.Fprintln(os.Stderr, f)
 		code = 1
 	}
-	for _, v := range graph.Violations(c) {
+	for _, v := range results.Violations {
 		fmt.Fprintln(os.Stderr, v)
 		code = 1
 	}

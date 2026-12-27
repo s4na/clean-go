@@ -153,6 +153,21 @@ theorem finite_none [DecidableEq α] (vertices : List α)
   · intro h
     exact (firstHop_none deps target).mpr (fun k _ => h k)
 
+/-- A successful scan needs a clean result in every selected build.
+    Type findings are inputs, not a model of the Go type checker. -/
+def allClear {β : Type} (builds : List β) (imports : β → α → List α)
+    (badType : β → Bool) (vertices : List α) (start : α) : Bool :=
+  builds.all fun b =>
+    (firstHop (imports b) target start (vertices.length - 2)).isNone && !badType b
+
+theorem allClear_iff [DecidableEq α] {β : Type} (builds : List β)
+    (imports : β → α → List α) (badType : β → Bool)
+    (vertices : List α) (cover : ∀ v, v ∈ vertices) (start : target u = false) :
+    allClear target builds imports badType vertices u = true ↔
+      ∀ b ∈ builds, (∀ m, ¬Route (imports b) target u (m + 1)) ∧ badType b = false := by
+  simp only [allClear, List.all_eq_true, Bool.and_eq_true, Option.isNone_iff_eq_none,
+    Bool.not_eq_true', finite_none _ target vertices cover start]
+
 end Shortest
 
 namespace Example
@@ -174,7 +189,32 @@ theorem complete (mask : Nat) :
 
 end Example
 
-def main : IO Unit := do
+namespace Variants
+
+def vertices : List (Fin 3) := [0, 1, 2]
+
+def deps (mask b : Nat) (v : Fin 3) : List (Fin 3) :=
+  if v == 0 && mask.testBit (3 * b) then [1]
+  else if v == 1 && mask.testBit (3 * b + 1) then [2]
+  else []
+
+def badType (mask b : Nat) : Bool := mask.testBit (3 * b + 2)
+
+def clear (mask : Nat) : Bool :=
+  Shortest.allClear (fun v => v == 2) [0, 1] (deps mask) (badType mask) vertices 0
+
+-- Only build 0 has 0 → 1, and only build 1 has 1 → 2.
+example : clear 17 = true := by decide
+example : Shortest.firstHop (fun v => deps 17 0 v ++ deps 17 1 v)
+    (fun v => v == 2) 0 1 = some (1, 1) := by decide
+
+end Variants
+
+def main (args : List String) : IO Unit := do
+  if args == ["variants"] then
+    for mask in [:64] do
+      IO.println s!"{mask} {Variants.clear mask}"
+    return
   for mask in [:4096] do
     match Shortest.firstHop (Example.deps mask) Example.target 0 2 with
     | none => IO.println s!"{mask} -1 -1"
